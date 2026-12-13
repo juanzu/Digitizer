@@ -3,6 +3,7 @@
 import { useState, useRef, DragEvent, ChangeEvent } from 'react';
 import { ProcessedReceiptResponse } from '@/types/expense';
 import { convertPdfToImageDataUrl } from '@/lib/pdfRenderer';
+import { DEFAULT_CURRENCY, formatCurrency } from '@/lib/textos';
 
 interface ReceiptUploaderProps {
   onUpload: (base64Image: string, sampleData?: ProcessedReceiptResponse) => void;
@@ -40,7 +41,7 @@ function generateSampleReceiptImage(
   ctx.font = '12px sans-serif';
   ctx.fillStyle = '#71717a';
   ctx.fillText(subtitle, 200, 74);
-  ctx.fillText(`Date: ${new Date().toISOString().split('T')[0]}  |  Invoice #9201`, 200, 94);
+  ctx.fillText(`Fecha: ${new Date().toISOString().split('T')[0]}  |  Factura #9201`, 200, 94);
 
   // Divider
   ctx.strokeStyle = '#d4d4d8';
@@ -57,7 +58,7 @@ function generateSampleReceiptImage(
     ctx.textAlign = 'left';
     ctx.fillText(item.desc, 35, y);
     ctx.textAlign = 'right';
-    ctx.fillText(`₹${item.amt}`, 365, y);
+    ctx.fillText(`${DEFAULT_CURRENCY}${item.amt}`, 365, y);
     y += 35;
   });
 
@@ -73,15 +74,15 @@ function generateSampleReceiptImage(
   ctx.font = 'bold 18px sans-serif';
   ctx.fillStyle = '#09090b';
   ctx.textAlign = 'left';
-  ctx.fillText('TOTAL PAID:', 35, y);
+  ctx.fillText('TOTAL PAGADO:', 35, y);
   ctx.textAlign = 'right';
-  ctx.fillText(`₹${total}`, 365, y);
+  ctx.fillText(`${DEFAULT_CURRENCY}${total}`, 365, y);
 
   // Footer stamp
   ctx.font = 'italic 12px sans-serif';
   ctx.fillStyle = '#4f46e5';
   ctx.textAlign = 'center';
-  ctx.fillText('★ Digital Receipt — Paid in Full ★', 200, y + 45);
+  ctx.fillText('★ Recibo digital — Pagado en su totalidad ★', 200, y + 45);
 
   return canvas.toDataURL('image/png');
 }
@@ -98,7 +99,7 @@ export default function ReceiptUploader({ onUpload, isProcessing }: ReceiptUploa
     const isImage = file.type.startsWith('image/');
 
     if (!isPdf && !isImage) {
-      alert('Please upload a valid image file (PNG, JPG, WEBP) or a PDF document.');
+      alert('Sube una imagen válida (PNG, JPG, WEBP) o un documento PDF.');
       return;
     }
 
@@ -109,8 +110,8 @@ export default function ReceiptUploader({ onUpload, isProcessing }: ReceiptUploa
         setPreviewUrl(imageDataUrl);
         onUpload(imageDataUrl);
       } catch (err: any) {
-        console.error('Failed to convert PDF receipt:', err);
-        alert(`PDF Processing Error: ${err.message || 'Could not render PDF document.'}`);
+        console.error('No se pudo convertir el recibo PDF:', err);
+        alert(`Error al procesar el PDF: ${err.message || 'No se pudo renderizar el documento PDF.'}`);
       } finally {
         setIsRenderingPdf(false);
       }
@@ -127,64 +128,66 @@ export default function ReceiptUploader({ onUpload, isProcessing }: ReceiptUploa
   };
 
   const loadSampleReceipt = (vendorType: 'grocery' | 'fuel' | 'hardware') => {
-    let title = 'Sharma Kirana Store';
-    let subtitle = 'Grocery & Resale Goods Invoice';
+    let title = 'Mercado La Esquina';
+    let subtitle = 'Factura de mercado y reventa';
     let items = [
-      { desc: 'Basmati Rice 10kg', amt: '650.00' },
-      { desc: 'Mustard Oil 1L', amt: '200.00' },
+      { desc: 'Arroz Diana 5 kg', amt: '18.500,00' },
+      { desc: 'Aceite de girasol 1 L', amt: '12.500,00' },
+      { desc: 'Panela 1 kg', amt: '4.500,00' },
     ];
-    let total = '850.00';
+    let total = '35.500,00';
     let sampleData: ProcessedReceiptResponse = {
-      vendor: 'Sharma Kirana Store',
+      vendor: 'Mercado La Esquina',
       date: new Date().toISOString().split('T')[0],
-      amount: 850.00,
-      currency: '₹',
+      amount: 35500.00,
+      currency: DEFAULT_CURRENCY,
       category: 'inventory',
       line_items: [
-        { description: 'Basmati Rice 10kg', amount: 650.00 },
-        { description: 'Mustard Oil 1L', amount: 200.00 },
+        { description: 'Arroz Diana 5 kg', amount: 18500.00 },
+        { description: 'Aceite de girasol 1 L', amount: 12500.00 },
+        { description: 'Panela 1 kg', amount: 4500.00 },
       ],
       confidence: { vendor: 1.0, date: 1.0, amount: 1.0, category: 1.0 },
-      raw_notes: 'Demo Sample Receipt: Sharma Kirana Store',
+      raw_notes: 'Recibo de muestra: Mercado La Esquina',
     };
 
     if (vendorType === 'fuel') {
-      title = 'Gupta Fuel Station';
-      subtitle = 'Commercial Vehicle Refuel';
-      items = [{ desc: 'Diesel Refuel - Truck MH-12', amt: '1500.00' }];
-      total = '1500.00';
+      title = 'Estación de Servicio El Roble';
+      subtitle = 'Combustible para vehículo comercial';
+      items = [{ desc: 'Diésel corriente - 12 galones', amt: '168.000,00' }];
+      total = '168.000,00';
       sampleData = {
-        vendor: 'Gupta Fuel Station',
+        vendor: 'Estación de Servicio El Roble',
         date: new Date().toISOString().split('T')[0],
-        amount: 1500.00,
-        currency: '₹',
+        amount: 168000.00,
+        currency: DEFAULT_CURRENCY,
         category: 'transport',
         line_items: [
-          { description: 'Diesel Refuel - Truck MH-12', amount: 1500.00 },
+          { description: 'Diésel corriente - 12 galones', amount: 168000.00 },
         ],
         confidence: { vendor: 1.0, date: 1.0, amount: 1.0, category: 1.0 },
-        raw_notes: 'Demo Sample Receipt: Gupta Fuel Station',
+        raw_notes: 'Recibo de muestra: Estación de Servicio El Roble',
       };
     } else if (vendorType === 'hardware') {
-      title = 'Vikas Hardware & Tools';
-      subtitle = 'Store Tools & Fasteners';
+      title = 'Ferretería El Tornillo Feliz';
+      subtitle = 'Herramientas y materiales de ferretería';
       items = [
-        { desc: 'Claw Hammers (2x)', amt: '240.00' },
-        { desc: 'Nails & Screws Pack', amt: '100.00' },
+        { desc: 'Martillo de uña (2 unidades)', amt: '48.000,00' },
+        { desc: 'Caja de puntillas y tornillos', amt: '22.000,00' },
       ];
-      total = '340.00';
+      total = '70.000,00';
       sampleData = {
-        vendor: 'Vikas Hardware & Tools',
+        vendor: 'Ferretería El Tornillo Feliz',
         date: new Date().toISOString().split('T')[0],
-        amount: 340.00,
-        currency: '₹',
+        amount: 70000.00,
+        currency: DEFAULT_CURRENCY,
         category: 'equipment',
         line_items: [
-          { description: 'Claw Hammers (2x)', amount: 240.00 },
-          { description: 'Nails & Screws Pack', amount: 100.00 },
+          { description: 'Martillo de uña (2 unidades)', amount: 48000.00 },
+          { description: 'Caja de puntillas y tornillos', amount: 22000.00 },
         ],
         confidence: { vendor: 1.0, date: 1.0, amount: 1.0, category: 1.0 },
-        raw_notes: 'Demo Sample Receipt: Vikas Hardware & Tools',
+        raw_notes: 'Recibo de muestra: Ferretería El Tornillo Feliz',
       };
     }
 
@@ -250,7 +253,7 @@ export default function ReceiptUploader({ onUpload, isProcessing }: ReceiptUploa
             onDragLeave={handleDrag}
             onDrop={handleDrop}
             onClick={onButtonClick}
-            className={`relative group flex flex-col items-center justify-center w-full h-80 rounded-2xl border-2 border-dashed transition-all duration-300 cursor-pointer overflow-hidden
+            className={`relative group flex flex-col items-center justify-center w-full h-56 sm:h-80 rounded-2xl border-2 border-dashed transition-all duration-300 cursor-pointer overflow-hidden
               ${
                 dragActive
                   ? 'border-indigo-500 bg-indigo-500/5 dark:bg-indigo-500/10 shadow-lg shadow-indigo-500/10'
@@ -260,7 +263,7 @@ export default function ReceiptUploader({ onUpload, isProcessing }: ReceiptUploa
             {/* Decorative gradients */}
             <div className="absolute inset-0 bg-radial-gradient from-indigo-500/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-500 pointer-events-none" />
 
-            <div className="flex flex-col items-center justify-center p-6 text-center space-y-4">
+            <div className="flex flex-col items-center justify-center p-4 sm:p-6 text-center space-y-3 sm:space-y-4">
               <div className="p-4 rounded-full bg-zinc-100 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 group-hover:scale-110 group-hover:text-indigo-500 dark:group-hover:text-indigo-400 transition-all duration-300">
                 {isRenderingPdf ? (
                   <div className="w-7 h-7 border-2 border-indigo-500 border-t-transparent rounded-full animate-spin" />
@@ -274,10 +277,10 @@ export default function ReceiptUploader({ onUpload, isProcessing }: ReceiptUploa
               </div>
               <div>
                 <p className="text-base font-semibold text-zinc-800 dark:text-zinc-200">
-                  {isRenderingPdf ? 'Rendering PDF Page...' : 'Drag and drop your receipt or PDF invoice'}
+                  {isRenderingPdf ? 'Procesando página del PDF...' : 'Arrastra y suelta tu recibo o factura en PDF'}
                 </p>
                 <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-                  Supports PNG, JPG, WEBP images & PDF invoices
+                  Admite imágenes PNG, JPG, WEBP y facturas en PDF
                 </p>
               </div>
               <button
@@ -289,7 +292,7 @@ export default function ReceiptUploader({ onUpload, isProcessing }: ReceiptUploa
                 disabled={isRenderingPdf}
                 className="px-4 py-2 text-xs font-semibold rounded-xl bg-zinc-950 dark:bg-white text-white dark:text-black shadow-sm group-hover:bg-indigo-600 dark:group-hover:bg-indigo-400 group-hover:text-white dark:group-hover:text-black transition-all duration-300 cursor-pointer disabled:opacity-50"
               >
-                {isRenderingPdf ? 'Rendering...' : 'Browse Files'}
+                {isRenderingPdf ? 'Procesando...' : 'Seleccionar archivos'}
               </button>
             </div>
           </div>
@@ -297,7 +300,7 @@ export default function ReceiptUploader({ onUpload, isProcessing }: ReceiptUploa
           {/* Quick Demo Sample Receipts */}
           <div className="space-y-2 pt-2">
             <span className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block">
-              Or Try Quick Demo Sample Receipts
+              O prueba estos recibos de muestra
             </span>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <button
@@ -307,10 +310,10 @@ export default function ReceiptUploader({ onUpload, isProcessing }: ReceiptUploa
                 className="flex flex-col items-start p-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 hover:bg-indigo-50/50 dark:hover:bg-indigo-950/30 hover:border-indigo-500/50 transition-all text-left group cursor-pointer shadow-2xs"
               >
                 <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-400">
-                  🛒 Grocery Invoice
+                  🛒 Factura de mercado
                 </span>
                 <span className="text-[10px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-                  Sharma Kirana (₹850.00)
+                  Mercado La Esquina ({formatCurrency(35500)})
                 </span>
               </button>
 
@@ -321,10 +324,10 @@ export default function ReceiptUploader({ onUpload, isProcessing }: ReceiptUploa
                 className="flex flex-col items-start p-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 hover:bg-sky-50/50 dark:hover:bg-sky-950/30 hover:border-sky-500/50 transition-all text-left group cursor-pointer shadow-2xs"
               >
                 <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100 group-hover:text-sky-600 dark:group-hover:text-sky-400">
-                  ⛽ Fuel Receipt
+                  ⛽ Recibo de combustible
                 </span>
                 <span className="text-[10px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-                  Gupta Station (₹1,500.00)
+                  Estación El Roble ({formatCurrency(168000)})
                 </span>
               </button>
 
@@ -335,10 +338,10 @@ export default function ReceiptUploader({ onUpload, isProcessing }: ReceiptUploa
                 className="flex flex-col items-start p-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/60 hover:bg-emerald-50/50 dark:hover:bg-emerald-950/30 hover:border-emerald-500/50 transition-all text-left group cursor-pointer shadow-2xs"
               >
                 <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100 group-hover:text-emerald-600 dark:group-hover:text-emerald-400">
-                  🔧 Tools & Hardware
+                  🔧 Herramientas y ferretería
                 </span>
                 <span className="text-[10px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-                  Vikas Hardware (₹340.00)
+                  Ferretería El Tornillo Feliz ({formatCurrency(70000)})
                 </span>
               </button>
             </div>
@@ -347,11 +350,11 @@ export default function ReceiptUploader({ onUpload, isProcessing }: ReceiptUploa
       ) : (
         <div className="relative w-full rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 overflow-hidden shadow-md">
           {/* Image Preview Container */}
-          <div className="relative w-full h-80 flex items-center justify-center bg-zinc-100 dark:bg-zinc-900">
+          <div className="relative w-full h-56 sm:h-80 flex items-center justify-center bg-zinc-100 dark:bg-zinc-900">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={previewUrl}
-              alt="Receipt preview"
+              alt="Vista previa del recibo"
               className="max-w-full max-h-full object-contain p-2 transition-all duration-300 filter group-hover:brightness-95"
             />
 
@@ -373,8 +376,8 @@ export default function ReceiptUploader({ onUpload, isProcessing }: ReceiptUploa
                   <div className="absolute w-6 h-6 rounded-full bg-indigo-500/20 animate-pulse" />
                 </div>
                 <div className="text-center">
-                  <p className="text-sm font-semibold tracking-wide">Processing Receipt...</p>
-                  <p className="text-[10px] text-zinc-400 mt-1">Extracting fields with AI</p>
+                  <p className="text-sm font-semibold tracking-wide">Procesando recibo...</p>
+                  <p className="text-[10px] text-zinc-400 mt-1">Extrayendo campos con IA</p>
                 </div>
               </div>
             )}
@@ -382,20 +385,20 @@ export default function ReceiptUploader({ onUpload, isProcessing }: ReceiptUploa
 
           {/* Action Bar */}
           {!isProcessing && (
-            <div className="flex items-center justify-between px-4 py-3 border-t border-zinc-100 dark:border-zinc-900 bg-zinc-50/50 dark:bg-zinc-950/50">
+            <div className="flex items-center justify-between px-3 sm:px-4 py-2.5 sm:py-3 border-t border-zinc-100 dark:border-zinc-900 bg-zinc-50/50 dark:bg-zinc-950/50">
               <span className="text-xs text-zinc-500 dark:text-zinc-500 flex items-center gap-1.5">
                 <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-green-500">
                   <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
                   <polyline points="22 4 12 14.01 9 11.01"/>
                 </svg>
-                Ready to digitize
+                Listo para digitalizar
               </span>
               <button
                 type="button"
                 onClick={resetUploader}
                 className="text-xs font-semibold text-red-500 hover:text-red-600 dark:hover:text-red-400 transition-colors py-1 px-2 rounded-lg hover:bg-red-500/5 cursor-pointer"
               >
-                Clear File
+                Quitar archivo
               </button>
             </div>
           )}

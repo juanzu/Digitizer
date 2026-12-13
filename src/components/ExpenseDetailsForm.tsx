@@ -2,6 +2,8 @@
 
 import { useState, useEffect } from 'react';
 import { ProcessedReceiptResponse, ExpenseCategory, LineItem, ConfidenceScores } from '@/types/expense';
+import { DEFAULT_CURRENCY, CURRENCIES, formatCurrency } from '@/lib/textos';
+import CategorySelect from '@/components/CategorySelect';
 
 interface ExpenseDetailsFormProps {
   initialData: ProcessedReceiptResponse;
@@ -21,7 +23,7 @@ interface ExpenseDetailsFormProps {
 export default function ExpenseDetailsForm({ initialData, onSave, onDiscard }: ExpenseDetailsFormProps) {
   const [vendor, setVendor] = useState(initialData.vendor || '');
   const [date, setDate] = useState(initialData.date || '');
-  const [currency, setCurrency] = useState(initialData.currency || '₹');
+  const [currency, setCurrency] = useState(initialData.currency || DEFAULT_CURRENCY);
   const [category, setCategory] = useState<ExpenseCategory>(initialData.category || 'misc');
   const [lineItems, setLineItems] = useState<LineItem[]>(initialData.line_items || []);
   const [rawNotes, setRawNotes] = useState(initialData.raw_notes || '');
@@ -57,7 +59,7 @@ export default function ExpenseDetailsForm({ initialData, onSave, onDiscard }: E
   useEffect(() => {
     setVendor(initialData.vendor || '');
     setDate(initialData.date || '');
-    setCurrency(initialData.currency || '₹');
+    setCurrency(initialData.currency || DEFAULT_CURRENCY);
     setCategory(initialData.category || 'misc');
     setLineItems(initialData.line_items || []);
     setRawNotes(initialData.raw_notes || '');
@@ -155,20 +157,20 @@ export default function ExpenseDetailsForm({ initialData, onSave, onDiscard }: E
     if (score === 1.0) {
       return (
         <span className="text-[10px] px-2 py-0.5 rounded-full font-semibold bg-zinc-100 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400">
-          Verified
+          Verificado
         </span>
       );
     }
 
     if (score >= 0.8) {
       color = 'bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20';
-      label = `${Math.round(score * 100)}% Match`;
+      label = `${Math.round(score * 100)}% Coincide`;
     } else if (score >= 0.5) {
       color = 'bg-amber-500/10 dark:bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/20';
-      label = `${Math.round(score * 100)}% Verify`;
+      label = `${Math.round(score * 100)}% Verificar`;
     } else {
       color = 'bg-rose-500/10 dark:bg-rose-500/20 text-rose-600 dark:text-rose-400 border border-rose-500/20';
-      label = `${Math.round(score * 100)}% Review`;
+      label = `${Math.round(score * 100)}% Revisar`;
     }
 
     return (
@@ -184,21 +186,21 @@ export default function ExpenseDetailsForm({ initialData, onSave, onDiscard }: E
   const vendorMem = initialData.vendor_memory;
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
+    <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-6">
       <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-900 pb-3">
         <div>
           <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-50">
-            Verify Scanned Details
+            Verifica los datos escaneados
           </h2>
           <p className="text-xs text-zinc-500 dark:text-zinc-400">
-            Check items, category, currency and total accuracy
+            Revisa los artículos, la categoría, la moneda y la exactitud del total
           </p>
         </div>
         
         {/* Currency Selector */}
         <div className="flex items-center space-x-1.5 bg-zinc-100 dark:bg-zinc-900 p-1 rounded-xl border border-zinc-200 dark:border-zinc-800">
-          <span className="text-[11px] font-semibold text-zinc-500 px-1.5 uppercase">Currency:</span>
-          {['₹', '£', '$', '€'].map((sym) => (
+          <span className="text-[11px] font-semibold text-zinc-500 px-1.5 uppercase">Moneda:</span>
+          {CURRENCIES.map((sym) => (
             <button
               key={sym}
               type="button"
@@ -221,7 +223,7 @@ export default function ExpenseDetailsForm({ initialData, onSave, onDiscard }: E
           <div className="flex items-center space-x-2">
             <span className="text-sm">🧠</span>
             <div>
-              <span className="font-bold">Recognized Vendor:</span> Seen {vendorMem.visit_count} time{vendorMem.visit_count > 1 ? 's' : ''} before (Typical Category: <span className="capitalize font-semibold">{vendorMem.typical_category}</span>, Avg: {currency}{vendorMem.average_amount.toFixed(2)})
+              <span className="font-bold">Proveedor reconocido:</span> visto {vendorMem.visit_count} {vendorMem.visit_count > 1 ? 'veces' : 'vez'} antes (categoría habitual: <span className="capitalize font-semibold">{vendorMem.typical_category}</span>, promedio: {formatCurrency(vendorMem.average_amount, currency)})
             </div>
           </div>
         </div>
@@ -232,7 +234,7 @@ export default function ExpenseDetailsForm({ initialData, onSave, onDiscard }: E
         <div className="p-3 rounded-xl border bg-amber-500/10 border-amber-500/30 text-amber-900 dark:text-amber-200 text-xs flex items-center space-x-2">
           <span className="text-base font-bold">⚠️</span>
           <div>
-            <span className="font-bold">Amount Anomaly Warning:</span> {vendorMem.anomaly_warning}
+            <span className="font-bold">Advertencia de monto inusual:</span> {vendorMem.anomaly_warning}
           </div>
         </div>
       )}
@@ -253,13 +255,13 @@ export default function ExpenseDetailsForm({ initialData, onSave, onDiscard }: E
             <div>
               <p className="font-bold text-xs sm:text-sm">
                 {isMathSynced
-                  ? `Item Sum (${currency}${lineItemsSum.toFixed(2)}) perfectly matches Total Amount`
-                  : `Line items sum to ${currency}${lineItemsSum.toFixed(2)}, but Total is ${currency}${Number(amount || 0).toFixed(2)}`}
+                  ? `La suma de artículos (${formatCurrency(lineItemsSum, currency)}) coincide perfectamente con el total`
+                  : `Los artículos suman ${formatCurrency(lineItemsSum, currency)}, pero el total es ${formatCurrency(Number(amount || 0), currency)}`}
               </p>
               <p className="text-[11px] opacity-80 mt-0.5">
                 {isMathSynced
-                  ? 'All itemized costs accurately add up to the total.'
-                  : 'Click sync to set the total amount equal to the exact sum of line items.'}
+                  ? 'Todos los costos detallados suman correctamente el total.'
+                  : 'Haz clic en sincronizar para igualar el total a la suma exacta de los artículos.'}
               </p>
             </div>
           </div>
@@ -272,7 +274,7 @@ export default function ExpenseDetailsForm({ initialData, onSave, onDiscard }: E
               }}
               className="w-full sm:w-auto px-3.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg font-bold text-xs shadow-xs transition-colors shrink-0 cursor-pointer"
             >
-              Sync Total to {currency}{lineItemsSum.toFixed(2)}
+              Sincronizar total a {formatCurrency(lineItemsSum, currency)}
             </button>
           )}
         </div>
@@ -283,8 +285,8 @@ export default function ExpenseDetailsForm({ initialData, onSave, onDiscard }: E
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
             <label className="text-xs font-semibold text-zinc-600 dark:text-zinc-400 uppercase tracking-wider flex items-center gap-1">
-              <span>Vendor / Merchant</span>
-              {confidence.vendor < 0.6 && <span className="text-amber-500 font-bold" title="Uncertain field — please review">⚠️ Review</span>}
+              <span>Proveedor / comercio</span>
+              {confidence.vendor < 0.6 && <span className="text-amber-500 font-bold" title="Campo incierto — por favor revisa">⚠️ Revisar</span>}
             </label>
             {getConfidenceBadge(confidence.vendor)}
           </div>
@@ -297,7 +299,7 @@ export default function ExpenseDetailsForm({ initialData, onSave, onDiscard }: E
                 ? 'bg-amber-500/10 border-amber-500/50 dark:bg-amber-500/20 focus:ring-amber-500/30'
                 : 'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 focus:ring-indigo-500/20 focus:border-indigo-500'
             }`}
-            placeholder="e.g. The Old Vicarage Restaurant"
+            placeholder="p. ej. Restaurante El Portal"
           />
         </div>
 
@@ -305,43 +307,28 @@ export default function ExpenseDetailsForm({ initialData, onSave, onDiscard }: E
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
             <label className="text-xs font-semibold text-zinc-600 dark:text-zinc-400 uppercase tracking-wider flex items-center gap-1">
-              <span>Expense Category</span>
-              {confidence.category < 0.6 && <span className="text-amber-500 font-bold" title="Uncertain field — please review">⚠️ Review</span>}
+              <span>Categoría del gasto</span>
+              {confidence.category < 0.6 && <span className="text-amber-500 font-bold" title="Campo incierto — por favor revisa">⚠️ Revisar</span>}
             </label>
             {getConfidenceBadge(confidence.category)}
           </div>
-          <select
+          <CategorySelect
             value={category}
-            onChange={(e) => handleCategoryChange(e.target.value as ExpenseCategory)}
-            className={`w-full px-3 py-2 text-sm rounded-xl border text-zinc-900 dark:text-zinc-50 focus:outline-hidden focus:ring-2 transition-all ${
+            onChange={handleCategoryChange}
+            triggerClassName={`w-full px-3 py-2 text-sm rounded-xl border text-zinc-900 dark:text-zinc-50 focus:outline-hidden focus:ring-2 transition-all ${
               confidence.category < 0.6
                 ? 'bg-amber-500/10 border-amber-500/50 dark:bg-amber-500/20 focus:ring-amber-500/30'
                 : 'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 focus:ring-indigo-500/20 focus:border-indigo-500'
             }`}
-          >
-            <option value="meals">🍷 Food, Dining & Hospitality</option>
-            <option value="inventory">📦 Inventory / Goods for Resale</option>
-            <option value="transport">🚚 Transport, Fuel & Travel</option>
-            <option value="utilities">⚡ Utilities & Bills</option>
-            <option value="rent">🏢 Rent & Premises Space</option>
-            <option value="supplies">🛒 Store Supplies & Stationery</option>
-            <option value="equipment">⚙️ Equipment & Machinery</option>
-            <option value="marketing">📢 Marketing & Advertising</option>
-            <option value="repairs">🛠️ Repairs & Maintenance</option>
-            <option value="software">💻 Software & Subscriptions</option>
-            <option value="services">💼 Professional Fees & Services</option>
-            <option value="taxes">🏛️ Taxes, GST & License Fees</option>
-            <option value="insurance">🛡️ Insurance & Coverage</option>
-            <option value="misc">📁 Miscellaneous</option>
-          </select>
+          />
         </div>
 
         {/* Date */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
             <label className="text-xs font-semibold text-zinc-600 dark:text-zinc-400 uppercase tracking-wider flex items-center gap-1">
-              <span>Transaction Date</span>
-              {confidence.date < 0.6 && <span className="text-amber-500 font-bold" title="Uncertain field — please review">⚠️ Review</span>}
+              <span>Fecha de la transacción</span>
+              {confidence.date < 0.6 && <span className="text-amber-500 font-bold" title="Campo incierto — por favor revisa">⚠️ Revisar</span>}
             </label>
             {getConfidenceBadge(confidence.date)}
           </div>
@@ -361,8 +348,8 @@ export default function ExpenseDetailsForm({ initialData, onSave, onDiscard }: E
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
             <label className="text-xs font-semibold text-zinc-600 dark:text-zinc-400 uppercase tracking-wider flex items-center gap-1">
-              <span>Total Amount</span>
-              {confidence.amount < 0.6 && <span className="text-amber-500 font-bold" title="Uncertain field — please review">⚠️ Review</span>}
+              <span>Monto total</span>
+              {confidence.amount < 0.6 && <span className="text-amber-500 font-bold" title="Campo incierto — por favor revisa">⚠️ Revisar</span>}
             </label>
             {getConfidenceBadge(confidence.amount)}
           </div>
@@ -380,7 +367,7 @@ export default function ExpenseDetailsForm({ initialData, onSave, onDiscard }: E
                   ? 'bg-amber-500/10 border-amber-500/50 dark:bg-amber-500/20 focus:ring-amber-500/30'
                   : 'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 focus:ring-indigo-500/20 focus:border-indigo-500'
               }`}
-              placeholder="0.00"
+              placeholder="0,00"
             />
           </div>
         </div>
@@ -390,17 +377,17 @@ export default function ExpenseDetailsForm({ initialData, onSave, onDiscard }: E
       <div className="space-y-3 pt-4 border-t border-zinc-100 dark:border-zinc-900">
         <div className="flex items-center justify-between flex-wrap gap-2">
           <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300 uppercase tracking-wider flex items-center gap-1.5">
-            <span>Itemized Line Items</span>
+            <span>Artículos detallados</span>
             <span className="bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 text-[11px] px-2 py-0.5 rounded-full font-bold">
-              {lineItems.length} {lineItems.length === 1 ? 'item' : 'items'}
+              {lineItems.length} artículo{lineItems.length === 1 ? '' : 's'}
             </span>
           </label>
 
           {lineItems.length > 0 && (
             <div className="flex items-center gap-2 text-xs">
-              <span className="font-semibold text-zinc-500">Items Sum:</span>
+              <span className="font-semibold text-zinc-500">Suma de artículos:</span>
               <span className="font-black text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/60 px-2.5 py-1 rounded-lg border border-indigo-200 dark:border-indigo-900/60">
-                {currency}{lineItemsSum.toFixed(2)}
+                {formatCurrency(lineItemsSum, currency)}
               </span>
             </div>
           )}
@@ -412,8 +399,8 @@ export default function ExpenseDetailsForm({ initialData, onSave, onDiscard }: E
               <thead>
                 <tr className="bg-zinc-100/80 dark:bg-zinc-900/80 text-zinc-600 dark:text-zinc-400 text-[11px] font-bold uppercase tracking-wider border-b border-zinc-200 dark:border-zinc-800">
                   <th className="px-3 py-2.5 w-10 text-center">#</th>
-                  <th className="px-4 py-2.5">Item Description</th>
-                  <th className="px-4 py-2.5 w-36 text-right">Amount ({currency})</th>
+                  <th className="px-4 py-2.5">Descripción del artículo</th>
+                  <th className="px-4 py-2.5 w-36 text-right">Monto ({currency})</th>
                   <th className="px-3 py-2.5 w-10 text-center"></th>
                 </tr>
               </thead>
@@ -439,7 +426,7 @@ export default function ExpenseDetailsForm({ initialData, onSave, onDiscard }: E
                           )}
                           {isDiscount && (
                             <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 font-bold text-[10px] uppercase border border-emerald-200 dark:border-emerald-900/50 flex-shrink-0">
-                              DISCOUNT
+                              DESCUENTO
                             </span>
                           )}
                           <input
@@ -472,7 +459,7 @@ export default function ExpenseDetailsForm({ initialData, onSave, onDiscard }: E
                           type="button"
                           onClick={() => deleteLineItem(idx)}
                           className="text-zinc-400 hover:text-rose-500 dark:hover:text-rose-400 transition-colors p-1 cursor-pointer"
-                          title="Delete item"
+                          title="Eliminar artículo"
                         >
                           <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                             <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>
@@ -486,10 +473,10 @@ export default function ExpenseDetailsForm({ initialData, onSave, onDiscard }: E
               <tfoot>
                 <tr className="bg-zinc-50 dark:bg-zinc-900/60 border-t border-zinc-200 dark:border-zinc-800 text-xs font-bold">
                   <td colSpan={2} className="px-4 py-2.5 text-zinc-600 dark:text-zinc-400">
-                    Grand Total ({lineItems.length} items)
+                    Total general ({lineItems.length} artículo{lineItems.length === 1 ? '' : 's'})
                   </td>
                   <td className="px-4 py-2.5 text-right font-black text-indigo-600 dark:text-indigo-400 font-mono text-sm">
-                    {currency}{lineItemsSum.toFixed(2)}
+                    {formatCurrency(lineItemsSum, currency)}
                   </td>
                   <td></td>
                 </tr>
@@ -498,7 +485,7 @@ export default function ExpenseDetailsForm({ initialData, onSave, onDiscard }: E
           </div>
         ) : (
           <p className="text-xs text-zinc-500 italic dark:text-zinc-500 bg-zinc-50 dark:bg-zinc-900/30 p-3 rounded-xl border border-zinc-200 dark:border-zinc-800">
-            No line items extracted. Add items below to calculate breakdown.
+            No se extrajeron artículos. Agrega artículos abajo para calcular el desglose.
           </p>
         )}
 
@@ -514,7 +501,7 @@ export default function ExpenseDetailsForm({ initialData, onSave, onDiscard }: E
                 addLineItem();
               }
             }}
-            placeholder="Add new item details (e.g. 1kg Apple)..."
+            placeholder="Agrega los detalles del nuevo artículo (p. ej. 1 kg de manzanas)..."
             className="flex-1 px-3 py-2 text-xs rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-50 focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20"
           />
           <div className="relative w-28">
@@ -532,7 +519,7 @@ export default function ExpenseDetailsForm({ initialData, onSave, onDiscard }: E
                   addLineItem();
                 }
               }}
-              placeholder="0.00"
+              placeholder="0,00"
               className="w-full pl-6 pr-2 py-2 text-xs font-semibold rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-50 focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 text-right font-mono"
             />
           </div>
@@ -541,7 +528,7 @@ export default function ExpenseDetailsForm({ initialData, onSave, onDiscard }: E
             onClick={addLineItem}
             className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition-all shadow-xs cursor-pointer flex items-center gap-1 flex-shrink-0"
           >
-            <span>+ Add Item</span>
+            <span>+ Agregar artículo</span>
           </button>
         </div>
       </div>
@@ -549,14 +536,14 @@ export default function ExpenseDetailsForm({ initialData, onSave, onDiscard }: E
       {/* Raw Notes */}
       <div className="space-y-1.5 pt-3 border-t border-zinc-100 dark:border-zinc-900">
         <label className="text-xs font-semibold text-zinc-600 dark:text-zinc-400 uppercase tracking-wider block">
-          Handwritten Notes / Context
+          Notas manuscritas / contexto
         </label>
         <textarea
           value={rawNotes}
           onChange={(e) => setRawNotes(e.target.value)}
           rows={2}
           className="w-full px-3 py-2 text-xs rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-50 focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-          placeholder="e.g. Paid via card, deposit deducted £100, handwritten notes, etc."
+          placeholder="p. ej. Pagado con tarjeta, descuento de $10.000, notas manuscritas, etc."
         />
       </div>
 
@@ -566,12 +553,12 @@ export default function ExpenseDetailsForm({ initialData, onSave, onDiscard }: E
           {lowConfidenceCount > 0 ? (
             <span className="px-3 py-1.5 rounded-xl bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-xs font-bold flex items-center space-x-1.5">
               <span>⚠️</span>
-              <span>{lowConfidenceCount} field{lowConfidenceCount > 1 ? 's' : ''} need your review</span>
+              <span>{lowConfidenceCount} campo{lowConfidenceCount > 1 ? 's' : ''} requiere{lowConfidenceCount > 1 ? 'n' : ''} tu revisión</span>
             </span>
           ) : (
             <span className="px-3 py-1.5 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 text-xs font-bold flex items-center space-x-1.5">
               <span>✓</span>
-              <span>All fields verified</span>
+              <span>Todos los campos verificados</span>
             </span>
           )}
         </div>
@@ -582,15 +569,15 @@ export default function ExpenseDetailsForm({ initialData, onSave, onDiscard }: E
             onClick={onDiscard}
             className="px-4 py-2 text-sm font-semibold rounded-xl border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-900 transition-colors text-zinc-700 dark:text-zinc-300 cursor-pointer"
           >
-            Discard
+            Descartar
           </button>
           <button
             type="submit"
             className="px-5 py-2 text-sm font-semibold rounded-xl bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 text-white shadow-sm hover:shadow-md transition-all cursor-pointer flex items-center space-x-1.5"
           >
-            <span>Save Expense</span>
+            <span>Guardar gasto</span>
             <span className="text-xs bg-indigo-700 dark:bg-indigo-700 px-2 py-0.5 rounded-md">
-              {currency}{typeof amount === 'number' ? amount.toFixed(2) : '0.00'}
+              {formatCurrency(typeof amount === 'number' ? amount : 0, currency)}
             </span>
           </button>
         </div>
@@ -598,4 +585,3 @@ export default function ExpenseDetailsForm({ initialData, onSave, onDiscard }: E
     </form>
   );
 }
-

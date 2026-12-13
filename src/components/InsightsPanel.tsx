@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { InsightItem } from '@/app/api/generate-insights/route';
+import { categoryLabel } from '@/lib/textos';
 
 const CATEGORY_COLORS: Record<string, string> = {
   meals: 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20',
@@ -50,7 +51,7 @@ export default function InsightsPanel({ expensesCount }: InsightsPanelProps) {
       });
 
       if (!res.ok) {
-        throw new Error('Failed to fetch insights');
+        throw new Error('No se pudieron obtener las recomendaciones');
       }
 
       const data = await res.json();
@@ -62,8 +63,8 @@ export default function InsightsPanel({ expensesCount }: InsightsPanelProps) {
         setInsights(data.insights || []);
       }
     } catch (err: any) {
-      console.error('Error fetching insights:', err);
-      setErrorMessage(err.message || 'Error generating insights');
+      console.error('Error al obtener las recomendaciones:', err);
+      setErrorMessage(err.message || 'Error al generar las recomendaciones');
     } finally {
       setIsLoading(false);
     }
@@ -83,10 +84,10 @@ export default function InsightsPanel({ expensesCount }: InsightsPanelProps) {
         <div className="flex items-center justify-between">
           <div>
             <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-50 flex items-center gap-1.5">
-              <span>💡 Root-Cause Spend Insights</span>
+              <span>💡 Análisis de causas del gasto</span>
             </h3>
             <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-              AI-driven pattern recognition over spending behavior
+              Reconocimiento de patrones de gasto con inteligencia artificial
             </p>
           </div>
         </div>
@@ -94,10 +95,10 @@ export default function InsightsPanel({ expensesCount }: InsightsPanelProps) {
         <div className="p-6 rounded-2xl border border-dashed border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/30 text-center space-y-2">
           <span className="text-3xl block">🔍</span>
           <h4 className="text-xs font-bold text-zinc-700 dark:text-zinc-300">
-            Add a few more expenses to unlock insights
+            Agrega algunos gastos más para desbloquear el análisis
           </h4>
           <p className="text-[11px] text-zinc-500 dark:text-zinc-400 max-w-sm mx-auto">
-            Digitizer needs at least 5 saved expense records to detect non-obvious spending clusters, supplier trends, and root causes. ({expensesCount}/5 saved)
+            Digitizer necesita al menos 5 gastos guardados para detectar patrones de gasto poco evidentes, tendencias de proveedores y causas principales. ({expensesCount}/5 guardados)
           </p>
         </div>
       </div>
@@ -109,10 +110,10 @@ export default function InsightsPanel({ expensesCount }: InsightsPanelProps) {
       <div className="flex items-center justify-between">
         <div>
           <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-50 flex items-center gap-1.5">
-            <span>💡 Root-Cause Spend Insights</span>
+            <span>💡 Análisis de causas del gasto</span>
           </h3>
           <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-            AI-driven pattern recognition & cost drivers
+            Reconocimiento de patrones y factores de costo con inteligencia artificial
           </p>
         </div>
 
@@ -124,12 +125,12 @@ export default function InsightsPanel({ expensesCount }: InsightsPanelProps) {
           {isLoading ? (
             <>
               <div className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin" />
-              <span>Analyzing...</span>
+              <span>Analizando...</span>
             </>
           ) : (
             <>
               <span>🔄</span>
-              <span>Refresh Insights</span>
+              <span>Actualizar análisis</span>
             </>
           )}
         </button>
@@ -151,9 +152,9 @@ export default function InsightsPanel({ expensesCount }: InsightsPanelProps) {
             >
               <div className="flex items-center justify-between">
                 <span className={`text-[10px] uppercase tracking-wider font-extrabold px-2 py-0.5 rounded-md border ${catStyle}`}>
-                  {item.category_tag}
+                  {categoryLabel(item.category_tag)}
                 </span>
-                <span className="text-[10px] text-zinc-400 font-semibold">Insight #{idx + 1}</span>
+                <span className="text-[10px] text-zinc-400 font-semibold">Análisis #{idx + 1}</span>
               </div>
               <p className="text-xs text-zinc-800 dark:text-zinc-200 leading-relaxed font-medium">
                 {item.observation}

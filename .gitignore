@@ -37,6 +37,14 @@ yarn-error.log*
 # vercel
 .vercel
 
+# datos reales de la app (se generan en tiempo de ejecución)
+/data/expenses.json
+/data/vendor-memory.json
+
+# conservar las plantillas vacías
+!/data/expenses.example.json
+!/data/vendor-memory.example.json
+
 # typescript
 *.tsbuildinfo
 next-env.d.ts

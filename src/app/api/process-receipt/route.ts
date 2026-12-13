@@ -21,53 +21,54 @@ function parseBase64Image(dataUrl: string): { mediaType: string; base64Data: str
   };
 }
 
-const SYSTEM_PROMPT = `You are a highly precise receipt processing AI specialized for small traders.
-Your task is to analyze receipt images, which may contain messy handwriting, faded thermal printing, torn sections, and non-standard local layouts.
-Extract structured fields, individual line items with exact prices, detect currency symbol, and evaluate your own confidence for key fields.
+const SYSTEM_PROMPT = `Eres una IA de procesamiento de recibos muy precisa, especializada en pequeños comerciantes de Colombia.
+Tu tarea es analizar imágenes de recibos, que pueden tener escritura a mano desordenada, impresión térmica desgastada, secciones rotas y diseños locales no estándar.
+Extrae campos estructurados, cada artículo con su precio exacto, detecta el símbolo de la moneda y evalúa tu propia confianza para los campos clave.
+Los recibos pueden estar escritos en español; interpreta nombres de comercios, artículos, fechas y montos en español, y conserva los textos originales del recibo.
 
-Extract the following JSON structure:
+Extrae la siguiente estructura JSON (no cambies los nombres de las claves):
 {
   "vendor": string | null,
-  "date": string | null,        // ISO format (YYYY-MM-DD) if determinable, else null
-  "amount": number | null,      // Gross total amount as a number
-  "currency": string,           // Currency symbol extracted e.g. "£", "₹", "$", "€"
+  "date": string | null,        // formato ISO (AAAA-MM-DD) si se puede determinar; si no, null
+  "amount": number | null,      // monto total bruto como número
+  "currency": string,           // símbolo de moneda extraído, p. ej. "$", "€", "US$", "£"
   "category": "inventory" | "transport" | "utilities" | "rent" | "supplies" | "meals" | "equipment" | "marketing" | "repairs" | "software" | "services" | "taxes" | "insurance" | "misc",
   "line_items": [
     { "description": string, "amount": number }
   ],
   "confidence": {
-    "vendor": number,   // float between 0.0 and 1.0
-    "date": number,     // float between 0.0 and 1.0
-    "amount": number,   // float between 0.0 and 1.0
-    "category": number  // float between 0.0 and 1.0
+    "vendor": number,   // flotante entre 0.0 y 1.0
+    "date": number,     // flotante entre 0.0 y 1.0
+    "amount": number,   // flotante entre 0.0 y 1.0
+    "category": number  // flotante entre 0.0 y 1.0
   },
-  "raw_notes": string | null // any handwritten notes, deposit deductions (e.g. deposit paid), scribbles, or context
+  "raw_notes": string | null // notas manuscritas, deducciones de depósito, garabatos o contexto
 }
 
-CRITICAL RULES:
-1. Handle poor handwriting, faded print, torn parts, and non-standard layouts.
-2. ACCURACY OF TOTAL AMOUNT & DISCOUNTS: Extract discounts, promo offers, cashback, trade-in deductions, deposits, or returned items as line items with NEGATIVE amounts (e.g., {"description": "Discount / Offer", "amount": -20.00}). Verify that sum(line_items) accurately equals the final net total amount paid (positive item costs minus negative discounts).
-3. CURRENCY: Look for currency symbols (e.g. £ for UK pounds, ₹/Rs for INR, $ for USD, € for Euro). Default to "₹" if unspecified.
-4. Categorize carefully:
-   - "meals" for restaurants, pubs, cafes, coffee, dining, hospitality, food & drinks (e.g., "The Old Vicarage Restaurant", "Bar", "Bistro").
-   - "inventory" for goods purchased for resale or raw materials.
-   - "transport" for fuel, petrol, diesel, delivery, vehicle rent, travel.
-   - "utilities" for electricity, water, power, phone, internet bills.
-   - "rent" for shop rent, space rent, land lease.
-   - "supplies" for packaging, stationery, store cleaning, minor shop supplies.
-   - "equipment" for hardware, electronics, machinery, computer gear, heavy tools.
-   - "marketing" for ads, printing banners, flyers, promotional items, social media ads.
-   - "repairs" for vehicle servicing, mechanics, shop repairs, maintenance work.
-   - "software" for SaaS apps, subscriptions, domain names, cloud hosting.
-   - "services" for professional fees, legal, accounting, consulting, contractor.
-   - "taxes" for GST, VAT, duties, licenses, government fees.
-   - "insurance" for business or vehicle insurance policies.
-   - "misc" for anything else.
-5. CONFIDENCE EVALUATION:
-   - For each field ("vendor", "date", "amount", "category"), assign a confidence score float between 0.0 and 1.0 based strictly on visual clarity.
-   - If handwriting is unclear, receipt is faded/torn, blurred, or a field is ambiguous, assign a LOW confidence score honestly (< 0.6).
-   - Do not guess with false confidence — it is better to flag uncertainty than to silently report a wrong value as certain.
-6. Return ONLY the raw JSON string starting with '{' and ending with '}'.`;
+REGLAS CRÍTICAS:
+1. Maneja escritura a mano deficiente, impresión desgastada, partes rotas y diseños no estándar.
+2. EXACTITUD DEL MONTO TOTAL Y DESCUENTOS: Extrae descuentos, promociones, cashback, deducciones por canje, depósitos o artículos devueltos como artículos con montos NEGATIVOS (p. ej., {"description": "Descuento / Promoción", "amount": -20.00}). Verifica que sum(line_items) sea exactamente igual al monto total neto pagado (costos positivos menos descuentos negativos).
+3. MONEDA: Busca símbolos de moneda. Para recibos colombianos, usa "$" (peso colombiano). También reconoce "US$", "€" y "£". Si no se especifica, usa "$" por defecto. No inventes conversiones de moneda.
+4. Categoriza con cuidado (usa exactamente estos valores internos):
+   - "meals" para restaurantes, cafeterías, comidas, bebidas y hospitalidad.
+   - "inventory" para mercancía comprada para reventa o materias primas.
+   - "transport" para combustible, gasolina, diésel, domicilios, alquiler de vehículos, viajes.
+   - "utilities" para electricidad, agua, energía, teléfono, internet.
+   - "rent" para alquiler de local, arriendo de espacio, arrendamiento de terreno.
+   - "supplies" para empaques, papelería, aseo del local, insumos menores.
+   - "equipment" para ferretería, electrónica, maquinaria, equipos de cómputo, herramientas pesadas.
+   - "marketing" para anuncios, impresión de pendones, volantes, artículos promocionales, publicidad en redes.
+   - "repairs" para mantenimiento de vehículos, mecánica, reparaciones del local, trabajos de mantenimiento.
+   - "software" para aplicaciones SaaS, suscripciones, dominios, alojamiento en la nube.
+   - "services" para honorarios profesionales, servicios legales, contabilidad, consultoría, contratistas.
+   - "taxes" para IVA, impuestos, aranceles, licencias y tasas gubernamentales.
+   - "insurance" para pólizas de seguro del negocio o del vehículo.
+   - "misc" para cualquier otra cosa.
+5. EVALUACIÓN DE CONFIANZA:
+   - Para cada campo ("vendor", "date", "amount", "category"), asigna una confianza flotante entre 0.0 y 1.0 según la claridad visual.
+   - Si la escritura no es clara, el recibo está desgastado/roto, borroso o un campo es ambiguo, asigna una confianza BAJA con honestidad (< 0.6).
+   - No adivines con falsa confianza: es mejor marcar la incertidumbre que reportar un valor erróneo como seguro.
+6. Devuelve ÚNICAMENTE la cadena JSON sin formato adicional, comenzando con '{' y terminando con '}'.`;
 
 async function callGeminiVision(base64Data: string, mediaType: string, apiKey: string): Promise<ProcessedReceiptResponse> {
   const models = ['gemini-3.6-flash', 'gemini-flash-latest', 'gemini-2.0-flash', 'gemini-3.5-flash'];
@@ -80,7 +81,7 @@ async function callGeminiVision(base64Data: string, mediaType: string, apiKey: s
         contents: [
           {
             parts: [
-              { text: SYSTEM_PROMPT + "\n\nExtract receipt details from this image." },
+              { text: SYSTEM_PROMPT + "\n\nExtrae los datos del recibo de esta imagen." },
               {
                 inlineData: {
                   mimeType: mediaType,
@@ -106,14 +107,14 @@ async function callGeminiVision(base64Data: string, mediaType: string, apiKey: s
 
       if (!response.ok) {
         const errorText = await response.text();
-        lastError = `Gemini API (${model}) responded ${response.status}: ${errorText}`;
+        lastError = `La API de Gemini (${model}) respondió ${response.status}: ${errorText}`;
         console.warn(lastError);
         continue;
       }
 
       const resData = await response.json();
       const rawText = resData.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (!rawText) throw new Error(`Empty response from Gemini API model ${model}`);
+      if (!rawText) throw new Error(`Respuesta vacía de la API de Gemini, modelo ${model}`);
 
       return parseJsonResponse(rawText);
     } catch (err: any) {
@@ -122,7 +123,7 @@ async function callGeminiVision(base64Data: string, mediaType: string, apiKey: s
     }
   }
 
-  throw new Error(`All Gemini models failed. Last error: ${lastError}`);
+  throw new Error(`Fallaron todos los modelos de Gemini. Último error: ${lastError}`);
 }
 
 
@@ -143,7 +144,7 @@ async function callClaudeVision(base64Data: string, mediaType: string, apiKey: s
           role: 'user',
           content: [
             { type: 'image', source: { type: 'base64', media_type: mediaType, data: base64Data } },
-            { type: 'text', text: 'Extract data from this receipt.' },
+            { type: 'text', text: 'Extrae los datos de este recibo.' },
           ],
         },
       ],
@@ -152,12 +153,12 @@ async function callClaudeVision(base64Data: string, mediaType: string, apiKey: s
 
   if (!response.ok) {
     const errorText = await response.text();
-    throw new Error(`Claude API error ${response.status}: ${errorText}`);
+    throw new Error(`Error de la API de Claude ${response.status}: ${errorText}`);
   }
 
   const resData = await response.json();
   const rawText = resData.content?.[0]?.text;
-  if (!rawText) throw new Error('Empty response from Claude API');
+  if (!rawText) throw new Error('Respuesta vacía de la API de Claude');
 
   return parseJsonResponse(rawText);
 }
@@ -176,7 +177,7 @@ async function callOpenAIVision(base64Data: string, mediaType: string, apiKey: s
         {
           role: 'user',
           content: [
-            { type: 'text', text: 'Extract data from this receipt.' },
+            { type: 'text', text: 'Extrae los datos de este recibo.' },
             { type: 'image_url', image_url: { url: `data:${mediaType};base64,${base64Data}` } },
           ],
         },
@@ -187,12 +188,12 @@ async function callOpenAIVision(base64Data: string, mediaType: string, apiKey: s
 
   if (!response.ok) {
     const errorText = await response.text();
-    throw new Error(`OpenAI API error ${response.status}: ${errorText}`);
+    throw new Error(`Error de la API de OpenAI ${response.status}: ${errorText}`);
   }
 
   const resData = await response.json();
   const rawText = resData.choices?.[0]?.message?.content;
-  if (!rawText) throw new Error('Empty response from OpenAI API');
+  if (!rawText) throw new Error('Respuesta vacía de la API de OpenAI');
 
   return parseJsonResponse(rawText);
 }
@@ -213,7 +214,7 @@ function parseJsonResponse(rawText: string): ProcessedReceiptResponse {
     if (match) {
       parsed = JSON.parse(match[0]);
     } else {
-      throw new Error('Failed to parse JSON output');
+      throw new Error('No se pudo interpretar la salida JSON');
     }
   }
 
@@ -234,7 +235,7 @@ function parseJsonResponse(rawText: string): ProcessedReceiptResponse {
 
 // Fallback offline OCR using Tesseract.js when no API Key is set
 async function processWithTesseract(imageBuffer: Buffer): Promise<ProcessedReceiptResponse> {
-  const { data } = await Tesseract.recognize(imageBuffer, 'eng');
+  const { data } = await Tesseract.recognize(imageBuffer, 'spa+eng');
   const fullText = data.text || '';
   const lines = fullText.split('\n').map((l) => l.trim()).filter(Boolean);
 
@@ -267,7 +268,7 @@ async function processWithTesseract(imageBuffer: Buffer): Promise<ProcessedRecei
   }
 
   // Try extracting amounts (look for lines with currency symbols or numbers)
-  const numberRegex = /(?:₹|rs\.?|inr|\$)?\s*([0-9]{1,6}(?:\.[0-9]{1,2})?)/gi;
+  const numberRegex = /(?:\$|cop|rs\.?|inr|€|£|us\$)?\s*([0-9]{1,6}(?:\.[0-9]{1,2})?)/gi;
   const foundAmounts: number[] = [];
 
   lines.forEach((line) => {
@@ -305,20 +306,24 @@ async function processWithTesseract(imageBuffer: Buffer): Promise<ProcessedRecei
   // Basic categorization heuristic based on keywords
   let category: ProcessedReceiptResponse['category'] = 'misc';
   const lowerText = fullText.toLowerCase();
-  if (/fuel|diesel|petrol|truck|transport|auto|cab|travel/i.test(lowerText)) {
+  if (/fuel|diesel|petrol|truck|transport|auto|cab|travel|combustible|gasolina|diésel|diesel|transporte|viaje|domicilio/i.test(lowerText)) {
     category = 'transport';
-  } else if (/electricity|water|power|bill|gpay|upi|utility/i.test(lowerText)) {
+  } else if (/electricity|water|power|bill|gpay|upi|utility|electricidad|agua|energía|factura|servicios|teléfono|internet/i.test(lowerText)) {
     category = 'utilities';
-  } else if (/rent|shop|lease|deposit|space/i.test(lowerText)) {
+  } else if (/rent|shop|lease|deposit|space|arriendo|alquiler|local|depósito|bodega/i.test(lowerText)) {
     category = 'rent';
-  } else if (/rice|oil|kirana|grocery|item|goods|inventory|stock/i.test(lowerText)) {
+  } else if (/rice|oil|kirana|grocery|item|goods|inventory|stock|arroz|aceite|mercado|tienda|mercancía|inventario/i.test(lowerText)) {
     category = 'inventory';
-  } else if (/tool|hardware|hammer|nail|screw|paper|box|supply|supplies/i.test(lowerText)) {
+  } else if (/tool|hardware|hammer|nail|screw|paper|box|supply|supplies|herramienta|ferretería|martillo|puntilla|tornillo|papel|caja|insumo/i.test(lowerText)) {
     category = 'supplies';
+  } else if (/restaurant|restaurante|café|cafetería|comida|almuerzo|bebida|hotel/i.test(lowerText)) {
+    category = 'meals';
+  } else if (/tax|iva|impuesto|licencia|seguro/i.test(lowerText)) {
+    category = 'taxes';
   }
 
   return {
-    vendor: vendor || 'Scanned Receipt',
+    vendor: vendor || 'Recibo escaneado',
     date: date || new Date().toISOString().split('T')[0],
     amount: amount || 0,
     category,
@@ -329,7 +334,7 @@ async function processWithTesseract(imageBuffer: Buffer): Promise<ProcessedRecei
       amount: amount ? 0.75 : 0.25,
       category: category !== 'misc' ? 0.60 : 0.40,
     },
-    raw_notes: `Local Tesseract OCR Extracted Text:\n${fullText.slice(0, 300)}${fullText.length > 300 ? '...' : ''}`,
+    raw_notes: `Texto extraído del OCR local de Tesseract:\n${fullText.slice(0, 300)}${fullText.length > 300 ? '...' : ''}`,
   };
 }
 
@@ -339,7 +344,7 @@ export async function GET(request: Request) {
   const openaiKey = process.env.OPENAI_API_KEY;
 
   const hasKey = !!(geminiKey || anthropicKey || openaiKey);
-  const activeProvider = geminiKey ? 'Gemini 3.6 Flash' : anthropicKey ? 'Claude 3.5 Sonnet' : openaiKey ? 'OpenAI GPT-4o' : 'Tesseract Offline OCR';
+  const activeProvider = geminiKey ? 'Gemini 3.6 Flash' : anthropicKey ? 'Claude 3.5 Sonnet' : openaiKey ? 'OpenAI GPT-4o' : 'OCR local de Tesseract';
 
   return NextResponse.json({
     live: hasKey,
@@ -351,7 +356,7 @@ export async function POST(request: Request) {
   try {
     const { image } = await request.json();
     if (!image) {
-      return NextResponse.json({ error: 'No image data provided' }, { status: 400 });
+      return NextResponse.json({ error: 'No se recibieron datos de la imagen' }, { status: 400 });
     }
 
     const customKey = request.headers.get('x-api-key')?.trim();
@@ -381,7 +386,7 @@ export async function POST(request: Request) {
         } catch (geminiErr: any) {
           console.warn('Gemini API call failed, falling back to local OCR:', geminiErr.message);
           result = await processWithTesseract(buffer);
-          result.raw_notes = `[Fallback OCR Active] Cloud API returned 503/error. Switched to offline Tesseract OCR.\n${result.raw_notes || ''}`;
+          result.raw_notes = `[OCR de respaldo activo] La API en la nube respondió con 503 o error. Se cambió al OCR local de Tesseract.\n${result.raw_notes || ''}`;
         }
       } else if (anthropicKey) {
         try {
@@ -420,7 +425,7 @@ export async function POST(request: Request) {
 
     // 2. Normalize currency symbol
     if (!result.currency) {
-      result.currency = '₹';
+      result.currency = '$';
     }
 
     // 3. Vendor Memory Lookup & Auto-Suggest
@@ -440,8 +445,8 @@ export async function POST(request: Request) {
     console.error('Error processing receipt OCR:', error);
 
     return NextResponse.json({
-      error: 'OCR extraction failed',
-      details: error.message || 'Unknown error',
+      error: 'Error al extraer el texto del recibo',
+      details: error.message || 'Error desconocido',
       vendor: null,
       date: null,
       amount: null,
@@ -453,7 +458,7 @@ export async function POST(request: Request) {
         amount: 0.0,
         category: 0.0,
       },
-      raw_notes: `Extraction attempt failed: ${error.message || 'Error parsing image'}. Please enter details manually.`,
+      raw_notes: `Falló el intento de extracción: ${error.message || 'Error al procesar la imagen'}. Ingresa los datos manualmente.`,
     }, { status: 200 });
   }
 }

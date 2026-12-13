@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Expense, ExpenseCategory } from '@/types/expense';
 import InsightsPanel from '@/components/InsightsPanel';
+import { DEFAULT_BUDGET, DEFAULT_CURRENCY, formatCurrency, formatInteger, formatNumber } from '@/lib/textos';
 
 
 interface AnalyticsPanelProps {
@@ -21,85 +22,85 @@ interface CategorySummary {
 
 const CATEGORY_META: Record<ExpenseCategory, { label: string; color: string; textColor: string; bgLight: string }> = {
   meals: {
-    label: 'Food, Dining & Hospitality',
+    label: 'Comidas, restaurantes y hospitalidad',
     color: '#8b5cf6', // Violet
     textColor: 'text-purple-600 dark:text-purple-400',
     bgLight: 'bg-purple-500/5 dark:bg-purple-500/10',
   },
   inventory: {
-    label: 'Inventory / Goods for Resale',
+    label: 'Inventario / mercancía para reventa',
     color: '#6366f1', // Indigo
     textColor: 'text-indigo-600 dark:text-indigo-400',
     bgLight: 'bg-indigo-500/5 dark:bg-indigo-500/10',
   },
   transport: {
-    label: 'Transport, Fuel & Travel',
+    label: 'Transporte, combustible y viajes',
     color: '#0ea5e9', // Sky
     textColor: 'text-sky-600 dark:text-sky-400',
     bgLight: 'bg-sky-500/5 dark:bg-sky-500/10',
   },
   utilities: {
-    label: 'Utilities & Bills',
+    label: 'Servicios públicos y facturas',
     color: '#f59e0b', // Amber
     textColor: 'text-amber-600 dark:text-amber-400',
     bgLight: 'bg-amber-500/5 dark:bg-amber-500/10',
   },
   rent: {
-    label: 'Rent & Space',
+    label: 'Alquiler y local comercial',
     color: '#f43f5e', // Rose
     textColor: 'text-rose-600 dark:text-rose-400',
     bgLight: 'bg-rose-500/5 dark:bg-rose-500/10',
   },
   supplies: {
-    label: 'Store Supplies & Stationery',
+    label: 'Útiles de la tienda y papelería',
     color: '#10b981', // Emerald
     textColor: 'text-emerald-600 dark:text-emerald-400',
     bgLight: 'bg-emerald-500/5 dark:bg-emerald-500/10',
   },
   equipment: {
-    label: 'Equipment & Machinery',
+    label: 'Equipos y maquinaria',
     color: '#06b6d4', // Cyan
     textColor: 'text-cyan-600 dark:text-cyan-400',
     bgLight: 'bg-cyan-500/5 dark:bg-cyan-500/10',
   },
   marketing: {
-    label: 'Marketing & Advertising',
+    label: 'Marketing y publicidad',
     color: '#d946ef', // Fuchsia
     textColor: 'text-fuchsia-600 dark:text-fuchsia-400',
     bgLight: 'bg-fuchsia-500/5 dark:bg-fuchsia-500/10',
   },
   repairs: {
-    label: 'Repairs & Maintenance',
+    label: 'Reparaciones y mantenimiento',
     color: '#f97316', // Orange
     textColor: 'text-orange-600 dark:text-orange-400',
     bgLight: 'bg-orange-500/5 dark:bg-orange-500/10',
   },
   software: {
-    label: 'Software & Subscriptions',
+    label: 'Software y suscripciones',
     color: '#7c3aed', // Purple-Deep
     textColor: 'text-violet-600 dark:text-violet-400',
     bgLight: 'bg-violet-500/5 dark:bg-violet-500/10',
   },
   services: {
-    label: 'Professional Fees & Legal',
+    label: 'Honorarios y servicios profesionales',
     color: '#2563eb', // Blue
     textColor: 'text-blue-600 dark:text-blue-400',
     bgLight: 'bg-blue-500/5 dark:bg-blue-500/10',
   },
   taxes: {
-    label: 'Taxes, GST & Licenses',
+    label: 'Impuestos, IVA y licencias',
     color: '#dc2626', // Red
     textColor: 'text-red-600 dark:text-red-400',
     bgLight: 'bg-red-500/5 dark:bg-red-500/10',
   },
   insurance: {
-    label: 'Insurance & Coverage',
+    label: 'Seguros y coberturas',
     color: '#0d9488', // Teal
     textColor: 'text-teal-600 dark:text-teal-400',
     bgLight: 'bg-teal-500/5 dark:bg-teal-500/10',
   },
   misc: {
-    label: 'Miscellaneous',
+    label: 'Otros gastos',
     color: '#71717a', // Zinc
     textColor: 'text-zinc-600 dark:text-zinc-400',
     bgLight: 'bg-zinc-500/5 dark:bg-zinc-500/10',
@@ -108,12 +109,12 @@ const CATEGORY_META: Record<ExpenseCategory, { label: string; color: string; tex
 
 export default function AnalyticsPanel({ expenses }: AnalyticsPanelProps) {
   const [activeCategory, setActiveCategory] = useState<ExpenseCategory | null>(null);
-  const [budgetLimit, setBudgetLimit] = useState<number>(5000);
+  const [budgetLimit, setBudgetLimit] = useState<number>(DEFAULT_BUDGET);
   const [isEditingBudget, setIsEditingBudget] = useState(false);
-  const [budgetInput, setBudgetInput] = useState('5000');
+  const [budgetInput, setBudgetInput] = useState(String(DEFAULT_BUDGET));
 
   // Detect dominant currency
-  const primaryCurrency = expenses.find((e) => e.currency)?.currency || '₹';
+  const primaryCurrency = expenses.find((e) => e.currency)?.currency || DEFAULT_CURRENCY;
 
   const totalSpend = expenses.reduce((sum, e) => sum + (e.amount || 0), 0);
 
@@ -174,7 +175,7 @@ export default function AnalyticsPanel({ expenses }: AnalyticsPanelProps) {
     }
   });
   const topVendorEntry = Object.entries(vendorCounts).sort((a, b) => b[1] - a[1])[0];
-  const topVendor = topVendorEntry ? topVendorEntry[0] : 'None';
+  const topVendor = topVendorEntry ? topVendorEntry[0] : 'Ninguno';
 
   // Donut chart calculations
   const RADIUS = 40;
@@ -186,13 +187,13 @@ export default function AnalyticsPanel({ expenses }: AnalyticsPanelProps) {
   const isOverBudget = totalSpend > budgetLimit;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <div>
         <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-50">
-          Analytics & Insights
+          Analítica e información
         </h2>
         <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-          Live statistics of processed receipts & budget tracking
+          Estadísticas en vivo de los recibos procesados y control del presupuesto
         </p>
       </div>
 
@@ -201,22 +202,22 @@ export default function AnalyticsPanel({ expenses }: AnalyticsPanelProps) {
         <div className="absolute top-0 right-0 w-24 h-24 bg-indigo-500/5 dark:bg-indigo-500/10 rounded-bl-full pointer-events-none" />
         <div className="flex items-center justify-between">
           <p className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">
-            Total Expenses Tracker
+            Seguimiento total de gastos
           </p>
           <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800">
-            {primaryCurrency} Main Currency
+            {primaryCurrency} Moneda principal
           </span>
         </div>
         
         <p className="text-3xl font-extrabold text-zinc-950 dark:text-white mt-1.5 tracking-tight">
-          {primaryCurrency}{totalSpend.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+          {formatCurrency(totalSpend, primaryCurrency)}
         </p>
         
         <div className="flex items-center gap-2 mt-3 text-xs text-zinc-500 dark:text-zinc-400">
           <span className="flex h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-          <span>{expenses.length} receipt{expenses.length !== 1 ? 's' : ''} saved</span>
+          <span>{expenses.length} recibo{expenses.length !== 1 ? 's' : ''} guardado{expenses.length !== 1 ? 's' : ''}</span>
           <span>•</span>
-          <span>{totalLineItems} total line items</span>
+          <span>{formatInteger(totalLineItems)} líneas de detalle en total</span>
         </div>
       </div>
 
@@ -227,9 +228,9 @@ export default function AnalyticsPanel({ expenses }: AnalyticsPanelProps) {
             <span className="text-base">🎯</span>
             <div>
               <h3 className="text-xs font-bold text-zinc-800 dark:text-zinc-200 uppercase tracking-wider">
-                Monthly Spending Budget
+                Presupuesto mensual de gastos
               </h3>
-              <p className="text-[10px] text-zinc-400">Target limit & alert threshold</p>
+              <p className="text-[10px] text-zinc-400">Límite objetivo y umbral de alerta</p>
             </div>
           </div>
           {isEditingBudget ? (
@@ -238,17 +239,17 @@ export default function AnalyticsPanel({ expenses }: AnalyticsPanelProps) {
                 type="number"
                 value={budgetInput}
                 onChange={(e) => setBudgetInput(e.target.value)}
-                className="w-20 px-2 py-1 text-xs border border-zinc-300 dark:border-zinc-700 rounded-lg bg-transparent text-zinc-900 dark:text-white"
+                className="w-24 px-2 py-1 text-xs border border-zinc-300 dark:border-zinc-700 rounded-lg bg-transparent text-zinc-900 dark:text-white"
               />
               <button
                 type="button"
                 onClick={() => {
-                  setBudgetLimit(Number(budgetInput) || 5000);
+                  setBudgetLimit(Number(budgetInput) || DEFAULT_BUDGET);
                   setIsEditingBudget(false);
                 }}
                 className="px-2 py-1 text-xs bg-indigo-600 text-white font-bold rounded-lg"
               >
-                Save
+                Guardar
               </button>
             </div>
           ) : (
@@ -260,7 +261,7 @@ export default function AnalyticsPanel({ expenses }: AnalyticsPanelProps) {
               }}
               className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
             >
-              Set Limit ({primaryCurrency}{budgetLimit})
+              Definir límite ({formatCurrency(budgetLimit, primaryCurrency)})
             </button>
           )}
         </div>
@@ -269,10 +270,10 @@ export default function AnalyticsPanel({ expenses }: AnalyticsPanelProps) {
         <div className="space-y-1">
           <div className="flex justify-between text-xs font-semibold">
             <span className={isOverBudget ? 'text-rose-600 dark:text-rose-400' : 'text-zinc-600 dark:text-zinc-400'}>
-              {budgetUsedPercent}% Used
+              {budgetUsedPercent}% usado
             </span>
             <span className="text-zinc-500">
-              {primaryCurrency}{totalSpend.toFixed(2)} / {primaryCurrency}{budgetLimit.toFixed(2)}
+              {formatCurrency(totalSpend, primaryCurrency)} / {formatCurrency(budgetLimit, primaryCurrency)}
             </span>
           </div>
           <div className="w-full h-2.5 bg-zinc-100 dark:bg-zinc-900 rounded-full overflow-hidden">
@@ -289,7 +290,7 @@ export default function AnalyticsPanel({ expenses }: AnalyticsPanelProps) {
           </div>
           {isOverBudget && (
             <p className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold mt-1">
-              ⚠️ Warning: Spending exceeds set budget by {primaryCurrency}{(totalSpend - budgetLimit).toFixed(2)}
+              ⚠️ Advertencia: el gasto supera el presupuesto definido en {formatCurrency(totalSpend - budgetLimit, primaryCurrency)}
             </p>
           )}
         </div>
@@ -298,19 +299,19 @@ export default function AnalyticsPanel({ expenses }: AnalyticsPanelProps) {
       {/* Spending Insights Grid */}
       <div className="grid grid-cols-2 gap-2">
         <div className="p-3 border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 rounded-xl space-y-1">
-          <p className="text-[10px] font-semibold text-zinc-400 uppercase">Avg Bill Cost</p>
+          <p className="text-[10px] font-semibold text-zinc-400 uppercase">Costo promedio por recibo</p>
           <p className="text-sm font-bold text-zinc-900 dark:text-zinc-50">
-            {primaryCurrency}{avgExpense.toFixed(2)}
+            {formatCurrency(avgExpense, primaryCurrency)}
           </p>
         </div>
         <div className="p-3 border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 rounded-xl space-y-1">
-          <p className="text-[10px] font-semibold text-zinc-400 uppercase">Highest Bill</p>
+          <p className="text-[10px] font-semibold text-zinc-400 uppercase">Recibo más alto</p>
           <p className="text-sm font-bold text-zinc-900 dark:text-zinc-50">
-            {primaryCurrency}{maxExpense.toFixed(2)}
+            {formatCurrency(maxExpense, primaryCurrency)}
           </p>
         </div>
         <div className="p-3 border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 rounded-xl space-y-1 col-span-2">
-          <p className="text-[10px] font-semibold text-zinc-400 uppercase">Top Vendor</p>
+          <p className="text-[10px] font-semibold text-zinc-400 uppercase">Proveedor principal</p>
           <p className="text-sm font-bold text-indigo-600 dark:text-indigo-400 truncate">
             {topVendor}
           </p>
@@ -322,10 +323,10 @@ export default function AnalyticsPanel({ expenses }: AnalyticsPanelProps) {
         <div className="flex flex-col space-y-4 p-5 border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 rounded-2xl shadow-2xs">
           <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-900 pb-3">
             <h3 className="text-xs font-bold text-zinc-800 dark:text-zinc-200 uppercase tracking-wider">
-              Category Breakdown
+              Desglose por categoría
             </h3>
             <span className="text-[10px] text-zinc-400 font-medium">
-              {summaries.length} active categor{summaries.length === 1 ? 'y' : 'ies'}
+              {summaries.length} categoría{summaries.length === 1 ? '' : 's'} activa{summaries.length === 1 ? '' : 's'}
             </span>
           </div>
 
@@ -371,7 +372,7 @@ export default function AnalyticsPanel({ expenses }: AnalyticsPanelProps) {
               {activeCategory ? (
                 <>
                   <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">
-                    {activeCategory}
+                    {CATEGORY_META[activeCategory]?.label ?? activeCategory}
                   </span>
                   <span className="text-base font-extrabold text-zinc-900 dark:text-white">
                     {Math.round((categoryGrouped[activeCategory] / totalSpend) * 100)}%
@@ -380,10 +381,10 @@ export default function AnalyticsPanel({ expenses }: AnalyticsPanelProps) {
               ) : (
                 <>
                   <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">
-                    Expenses
+                    Gastos
                   </span>
                   <span className="text-base font-extrabold text-zinc-900 dark:text-white">
-                    {expenses.length} Total
+                    {expenses.length} en total
                   </span>
                 </>
               )}
@@ -420,7 +421,7 @@ export default function AnalyticsPanel({ expenses }: AnalyticsPanelProps) {
                       {Math.round(summary.percentage)}%
                     </span>
                     <span className="text-xs font-extrabold text-zinc-950 dark:text-white">
-                      {primaryCurrency}{Math.round(summary.amount).toLocaleString()}
+                      {formatCurrency(Math.round(summary.amount), primaryCurrency)}
                     </span>
                   </div>
                 </div>
@@ -435,8 +436,8 @@ export default function AnalyticsPanel({ expenses }: AnalyticsPanelProps) {
               <line x1="18" x2="18" y1="20" y2="10"/><line x1="12" x2="12" y1="20" y2="4"/><line x1="6" x2="6" y1="20" y2="14"/>
             </svg>
           </div>
-          <p className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">No category data yet</p>
-          <p className="text-[10px] text-zinc-400 max-w-xs">Scan and save receipt images to populate your expense distribution analysis.</p>
+          <p className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">Aún no hay datos por categoría</p>
+          <p className="text-[10px] text-zinc-400 max-w-xs">Escanea y guarda imágenes de recibos para llenar tu análisis de distribución de gastos.</p>
         </div>
       )}
 
@@ -447,4 +448,3 @@ export default function AnalyticsPanel({ expenses }: AnalyticsPanelProps) {
     </div>
   );
 }
-

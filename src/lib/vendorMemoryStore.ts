@@ -129,9 +129,9 @@ export async function checkVendorMemory(
 
   let anomalyWarning: string | undefined = undefined;
   if (isHighAnomaly) {
-    anomalyWarning = `This is notably higher than your usual spend here (${matchedEntry.average_amount.toFixed(
+    anomalyWarning = `Este monto es notablemente más alto que tu gasto habitual aquí (${matchedEntry.average_amount.toFixed(
       2
-    )}) — please confirm the amount is correct.`;
+    )}). Confirma que el monto sea correcto.`;
   }
 
   return {

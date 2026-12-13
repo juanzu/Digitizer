@@ -13,7 +13,7 @@ export async function convertPdfToImageDataUrl(file: File): Promise<string> {
     const pdf = await loadingTask.promise;
 
     if (pdf.numPages === 0) {
-      throw new Error('PDF document has no pages.');
+      throw new Error('El documento PDF no tiene páginas.');
     }
 
     // Render page 1 at 2.0x scale for crisp OCR extraction
@@ -23,7 +23,7 @@ export async function convertPdfToImageDataUrl(file: File): Promise<string> {
     const canvas = document.createElement('canvas');
     const context = canvas.getContext('2d');
     if (!context) {
-      throw new Error('Could not create canvas context for PDF rendering.');
+      throw new Error('No se pudo crear el contexto del lienzo para renderizar el PDF.');
     }
 
     canvas.height = viewport.height;
@@ -37,7 +37,7 @@ export async function convertPdfToImageDataUrl(file: File): Promise<string> {
     await page.render(renderContext).promise;
     return canvas.toDataURL('image/png');
   } catch (err: any) {
-    console.error('Error rendering PDF to image:', err);
-    throw new Error(`PDF rendering failed: ${err.message || String(err)}`);
+    console.error('Error al renderizar el PDF como imagen:', err);
+    throw new Error(`No se pudo renderizar el PDF: ${err.message || String(err)}`);
   }
 }

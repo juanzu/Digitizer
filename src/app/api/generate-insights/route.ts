@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getExpenses } from '@/lib/expensesStore';
 import { Expense } from '@/types/expense';
+import { DEFAULT_CURRENCY, categoryLabel, formatCurrency } from '@/lib/textos';
 
 export interface InsightItem {
   observation: string;
@@ -14,8 +15,8 @@ function generateOfflineInsights(expenses: Expense[]): InsightItem[] {
   const categoryTotals: Record<string, number> = {};
   const categoryCounts: Record<string, number> = {};
   const vendorTotals: Record<string, { total: number; count: number; category: string }> = {};
-  const dayOfWeekSpend: Record<string, number> = { Sun: 0, Mon: 0, Tue: 0, Wed: 0, Thu: 0, Fri: 0, Sat: 0 };
-  const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const dayOfWeekSpend: Record<string, number> = { Dom: 0, Lun: 0, Mar: 0, Mié: 0, Jue: 0, Vie: 0, Sáb: 0 };
+  const dayNames = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 
   let totalAmount = 0;
 
@@ -27,7 +28,7 @@ function generateOfflineInsights(expenses: Expense[]): InsightItem[] {
     categoryTotals[cat] = (categoryTotals[cat] || 0) + amt;
     categoryCounts[cat] = (categoryCounts[cat] || 0) + 1;
 
-    const vendor = (e.vendor || 'Unspecified').trim();
+    const vendor = (e.vendor || 'Sin especificar').trim();
     if (!vendorTotals[vendor]) {
       vendorTotals[vendor] = { total: 0, count: 0, category: cat };
     }
@@ -54,9 +55,9 @@ function generateOfflineInsights(expenses: Expense[]): InsightItem[] {
       .filter(([_, data]) => data.category === topCat)
       .sort((a, b) => b[1].total - a[1].total)[0];
 
-    let obs = `${topCat.toUpperCase()} accounts for ${percentage}% of overall spend.`;
+    let obs = `${categoryLabel(topCat)} representa el ${percentage}% del gasto total.`;
     if (topVendorForCat) {
-      obs += ` The primary root cause is repeat transactions with "${topVendorForCat[0]}" (${topVendorForCat[1].count} receipts totaling ₹${topVendorForCat[1].total.toFixed(2)}).`;
+      obs += ` La causa principal son las transacciones repetidas con "${topVendorForCat[0]}" (${topVendorForCat[1].count} recibos por un total de ${formatCurrency(topVendorForCat[1].total, DEFAULT_CURRENCY)}).`;
     }
     insights.push({
       observation: obs,
@@ -72,7 +73,7 @@ function generateOfflineInsights(expenses: Expense[]): InsightItem[] {
     const peakPercentage = Math.round((peakAmount / Math.max(1, totalAmount)) * 100);
 
     insights.push({
-      observation: `Spend peaks heavily on ${peakDay}s (${peakPercentage}% of total outgoings). Consider scheduling inventory orders or trips earlier in the week to streamline cashflow.`,
+      observation: `El gasto se concentra los ${peakDay} (${peakPercentage}% del total de salidas). Considera programar pedidos de inventario o viajes al inicio de la semana para ordenar el flujo de caja.`,
       category_tag: sortedCategories[0]?.[0] || 'transport',
     });
   }
@@ -82,13 +83,13 @@ function generateOfflineInsights(expenses: Expense[]): InsightItem[] {
   if (repeatVendors.length > 0) {
     const mostFrequent = repeatVendors.sort((a, b) => b[1].count - a[1].count)[0];
     insights.push({
-      observation: `High repeat frequency with "${mostFrequent[0]}" (${mostFrequent[1].count} visits). Consolidating into bulk single orders could lower per-unit transportation and invoice processing costs.`,
+      observation: `Alta frecuencia de compras en "${mostFrequent[0]}" (${mostFrequent[1].count} visitas). Consolidar en pedidos únicos al por mayor podría reducir los costos de transporte por unidad y de procesamiento de facturas.`,
       category_tag: mostFrequent[1].category,
     });
   } else if (sortedCategories.length > 1) {
     const secondCat = sortedCategories[1];
     insights.push({
-      observation: `Secondary expenditure is driven by ${secondCat[0].toUpperCase()} (${Math.round((secondCat[1] / Math.max(1, totalAmount)) * 100)}% of total). Check for non-essential subscriptions or recurring vendor price increases.`,
+      observation: `El gasto secundario proviene de ${categoryLabel(secondCat[0]).toLowerCase()} (${Math.round((secondCat[1] / Math.max(1, totalAmount)) * 100)}% del total). Revisa suscripciones innecesarias o aumentos recurrentes de precios de proveedores.`,
       category_tag: secondCat[0],
     });
   }
@@ -103,7 +104,7 @@ export async function POST(request: Request) {
     if (expenses.length < 5) {
       return NextResponse.json({
         insufficient_data: true,
-        message: 'Add at least 5 expenses to unlock root-cause spend insights.',
+        message: 'Agrega al menos 5 gastos para desbloquear el análisis de causas del gasto.',
         insights: [],
       });
     }
@@ -125,32 +126,32 @@ export async function POST(request: Request) {
 
     // Prepare structured summary for AI prompt
     const expenseSummary = expenses.slice(0, 50).map((e) => ({
-      vendor: e.vendor || 'Unknown',
-      date: e.date || 'Unknown',
+      vendor: e.vendor || 'Sin especificar',
+      date: e.date || 'Sin fecha',
       amount: e.amount || 0,
-      currency: e.currency || '₹',
+      currency: e.currency || DEFAULT_CURRENCY,
       category: e.category,
       items_count: e.line_items?.length || 0,
     }));
 
-    const prompt = `You are a financial analyst specializing in small business expense root-cause insights.
-Analyze these ${expenseSummary.length} expense records:
+    const prompt = `Eres un analista financiero especializado en causas del gasto para pequeñas empresas.
+Analiza estos ${expenseSummary.length} registros de gastos:
 ${JSON.stringify(expenseSummary, null, 2)}
 
-INSTRUCTIONS:
-Find 2-4 SPECIFIC, non-obvious patterns or root causes for spending trends.
-DO NOT just restate overall totals, averages, or top vendors (the user already sees those stats).
-Instead, look for:
-- Trends over time or repeated patterns tied to specific days/vendors/categories.
-- Sudden clusters that suggest a root cause (e.g. "transport costs rose mainly due to repeated late-week trips to the same supplier").
-- Opportunities for cost reduction or workflow efficiency.
+INSTRUCCIONES:
+Encuentra de 2 a 4 patrones o causas específicas y poco evidentes de las tendencias de gasto.
+NO te limites a repetir los totales generales, los promedios ni los principales proveedores (el usuario ya ve esas estadísticas).
+En cambio, busca:
+- Tendencias en el tiempo o patrones repetidos ligados a días, proveedores o categorías específicas.
+- Concentraciones repentinas que sugieran una causa (p. ej. "los costos de transporte subieron principalmente por viajes repetidos a fin de semana al mismo proveedor").
+- Oportunidades para reducir costos o mejorar la eficiencia del flujo de trabajo.
 
-Respond STRICTLY with valid JSON in this shape:
+Responde ESTRICTAMENTE con JSON válido con esta forma:
 {
   "insights": [
     {
-      "observation": "detailed observation string...",
-      "category_tag": "category_name (e.g. inventory, transport, meals, utilities, supplies, etc.)"
+      "observation": "observación detallada en español...",
+      "category_tag": "category_name (p. ej. inventory, transport, meals, utilities, supplies, etc.)"
     }
   ]
 }`;
@@ -236,7 +237,7 @@ Respond STRICTLY with valid JSON in this shape:
       source: 'ai',
     });
   } catch (error: any) {
-    console.error('Error generating insights:', error);
+    console.error('Error al generar las recomendaciones:', error);
     // Fallback to offline heuristic insights on error
     try {
       const expenses = await getExpenses();
@@ -247,7 +248,7 @@ Respond STRICTLY with valid JSON in this shape:
         source: 'heuristic_fallback',
       });
     } catch {
-      return NextResponse.json({ error: 'Failed to generate insights' }, { status: 500 });
+      return NextResponse.json({ error: 'No se pudieron generar las recomendaciones' }, { status: 500 });
     }
   }
 }

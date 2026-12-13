@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Digitizer — Receipt OCR & Expense Tracker",
-  description: "AI-powered receipt digitization and expense categorization dashboard.",
+  title: "Digitizer - OCR de recibos y control de gastos",
+  description: "Tablero con IA para digitalizar recibos y categorizar gastos.",
 };
 
 export default function RootLayout({
@@ -24,7 +24,7 @@ export default function RootLayout({
 }>) {
   return (
     <html
-      lang="en"
+      lang="es"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">{children}</body>

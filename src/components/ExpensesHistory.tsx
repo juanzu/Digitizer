@@ -2,6 +2,9 @@
 
 import { useState, useMemo } from 'react';
 import { Expense, ExpenseCategory, LineItem } from '@/types/expense';
+import { DEFAULT_CURRENCY, LOCALE, categoryLabel, formatCurrency } from '@/lib/textos';
+import ConfirmDialog from '@/components/ConfirmDialog';
+import CategorySelect from '@/components/CategorySelect';
 
 interface ExpensesHistoryProps {
   expenses: Expense[];
@@ -12,31 +15,31 @@ interface ExpensesHistoryProps {
 
 const CATEGORY_STYLES: Record<ExpenseCategory, { label: string; badge: string }> = {
   meals: {
-    label: 'Food & Dining 🍷',
+    label: 'Comidas 🍷',
     badge: 'bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200/50 dark:border-purple-800/30',
   },
   inventory: {
-    label: 'Inventory 📦',
+    label: 'Inventario 📦',
     badge: 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200/50 dark:border-indigo-800/30',
   },
   transport: {
-    label: 'Transport 🚚',
+    label: 'Transporte 🚚',
     badge: 'bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 border border-sky-200/50 dark:border-sky-800/30',
   },
   utilities: {
-    label: 'Utilities ⚡',
+    label: 'Servicios ⚡',
     badge: 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200/50 dark:border-amber-800/30',
   },
   rent: {
-    label: 'Rent 🏢',
+    label: 'Alquiler 🏢',
     badge: 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200/50 dark:border-rose-800/30',
   },
   supplies: {
-    label: 'Supplies 🛒',
+    label: 'Útiles 🛒',
     badge: 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200/50 dark:border-emerald-800/30',
   },
   equipment: {
-    label: 'Equipment ⚙️',
+    label: 'Equipos ⚙️',
     badge: 'bg-cyan-50 dark:bg-cyan-950/40 text-cyan-700 dark:text-cyan-300 border border-cyan-200/50 dark:border-cyan-800/30',
   },
   marketing: {
@@ -44,7 +47,7 @@ const CATEGORY_STYLES: Record<ExpenseCategory, { label: string; badge: string }>
     badge: 'bg-fuchsia-50 dark:bg-fuchsia-950/40 text-fuchsia-700 dark:text-fuchsia-300 border border-fuchsia-200/50 dark:border-fuchsia-800/30',
   },
   repairs: {
-    label: 'Repairs 🛠️',
+    label: 'Reparaciones 🛠️',
     badge: 'bg-orange-50 dark:bg-orange-950/40 text-orange-700 dark:text-orange-300 border border-orange-200/50 dark:border-orange-800/30',
   },
   software: {
@@ -52,19 +55,19 @@ const CATEGORY_STYLES: Record<ExpenseCategory, { label: string; badge: string }>
     badge: 'bg-violet-50 dark:bg-violet-950/40 text-violet-700 dark:text-violet-300 border border-violet-200/50 dark:border-violet-800/30',
   },
   services: {
-    label: 'Services 💼',
+    label: 'Servicios 💼',
     badge: 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200/50 dark:border-blue-800/30',
   },
   taxes: {
-    label: 'Taxes 🏛️',
+    label: 'Impuestos 🏛️',
     badge: 'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 border border-red-200/50 dark:border-red-800/30',
   },
   insurance: {
-    label: 'Insurance 🛡️',
+    label: 'Seguros 🛡️',
     badge: 'bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300 border border-teal-200/50 dark:border-teal-800/30',
   },
   misc: {
-    label: 'Misc 📁',
+    label: 'Otros 📁',
     badge: 'bg-zinc-100 dark:bg-zinc-900 text-zinc-750 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-800',
   },
 };
@@ -80,7 +83,7 @@ export default function ExpensesHistory({ expenses, onDeleteExpense, onUpdateExp
   const [editVendor, setEditVendor] = useState('');
   const [editDate, setEditDate] = useState('');
   const [editAmount, setEditAmount] = useState<number | ''>('');
-  const [editCurrency, setEditCurrency] = useState<string>('₹');
+  const [editCurrency, setEditCurrency] = useState<string>(DEFAULT_CURRENCY);
   const [editCategory, setEditCategory] = useState<ExpenseCategory>('misc');
   const [editLineItems, setEditLineItems] = useState<LineItem[]>([]);
   const [editNotes, setEditNotes] = useState('');
@@ -90,11 +93,15 @@ export default function ExpensesHistory({ expenses, onDeleteExpense, onUpdateExp
   const [zoomLevel, setZoomLevel] = useState<number>(1);
   const [rotation, setRotation] = useState<number>(0);
 
+  // Delete confirmation state
+  const [expenseToDelete, setExpenseToDelete] = useState<Expense | null>(null);
+  const [showClearConfirm, setShowClearConfirm] = useState(false);
+
   const formatDate = (dateStr: string | null) => {
-    if (!dateStr) return 'No Date';
+    if (!dateStr) return 'Sin fecha';
     try {
       const date = new Date(dateStr);
-      return date.toLocaleDateString(undefined, {
+      return date.toLocaleDateString(LOCALE, {
         day: '2-digit',
         month: 'short',
         year: 'numeric',
@@ -129,21 +136,21 @@ export default function ExpensesHistory({ expenses, onDeleteExpense, onUpdateExp
   // CSV Export handler
   const handleExportCSV = () => {
     if (expenses.length === 0) {
-      alert('No expense records to export.');
+      alert('No hay registros de gastos para exportar.');
       return;
     }
 
     const headers = [
       'ID',
-      'Vendor',
-      'Transaction Date',
-      'Amount',
-      'Currency',
-      'Category',
-      'Line Items',
-      'Raw Notes',
-      'Created At',
-      ...(includeConfidenceExport ? ['Vendor Conf', 'Date Conf', 'Amount Conf', 'Category Conf'] : []),
+      'Proveedor',
+      'Fecha de la transacción',
+      'Monto',
+      'Moneda',
+      'Categoría',
+      'Artículos detallados',
+      'Notas',
+      'Creado el',
+      ...(includeConfidenceExport ? ['Conf. proveedor', 'Conf. fecha', 'Conf. monto', 'Conf. categoría'] : []),
     ];
 
     const rows = filteredExpenses.map((e) => [
@@ -151,9 +158,9 @@ export default function ExpensesHistory({ expenses, onDeleteExpense, onUpdateExp
       `"${(e.vendor || '').replace(/"/g, '""')}"`,
       `"${e.date || ''}"`,
       e.amount || 0,
-      `"${e.currency || '₹'}"`,
+      `"${e.currency || DEFAULT_CURRENCY}"`,
       `"${e.category}"`,
-      `"${(e.line_items || []).map((i) => `${i.description}: ${e.currency || '₹'}${i.amount}`).join('; ').replace(/"/g, '""')}"`,
+      `"${(e.line_items || []).map((i) => `${i.description}: ${e.currency || DEFAULT_CURRENCY}${i.amount}`).join('; ').replace(/"/g, '""')}"`,
       `"${(e.raw_notes || '').replace(/"/g, '""')}"`,
       `"${e.created_at}"`,
       ...(includeConfidenceExport
@@ -170,7 +177,7 @@ export default function ExpensesHistory({ expenses, onDeleteExpense, onUpdateExp
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement('a');
     link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `digitizer_expenses_${new Date().toISOString().split('T')[0]}.csv`);
+    link.setAttribute('download', `digitizer_gastos_${new Date().toISOString().split('T')[0]}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -179,24 +186,24 @@ export default function ExpensesHistory({ expenses, onDeleteExpense, onUpdateExp
   // Printable PDF Report Handler
   const handlePrintPDF = () => {
     if (filteredExpenses.length === 0) {
-      alert('No expense records to print.');
+      alert('No hay registros de gastos para imprimir.');
       return;
     }
 
     const printWin = window.open('', '_blank');
     if (!printWin) {
-      alert('Please allow popups to open the PDF report window.');
+      alert('Permite las ventanas emergentes para abrir el informe PDF.');
       return;
     }
 
     const totalAmount = filteredExpenses.reduce((sum, e) => sum + (e.amount || 0), 0);
-    const mainCurr = filteredExpenses[0]?.currency || '₹';
+    const mainCurr = filteredExpenses[0]?.currency || DEFAULT_CURRENCY;
 
     const html = `
       <!DOCTYPE html>
-      <html>
+      <html lang="es">
       <head>
-        <title>Digitizer Expense Report - ${new Date().toLocaleDateString()}</title>
+        <title>Informe de gastos de Digitizer - ${new Date().toLocaleDateString(LOCALE)}</title>
         <style>
           body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; padding: 30px; color: #09090b; background: #fff; }
           .header { border-bottom: 2px solid #e4e4e7; padding-bottom: 15px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: flex-end; }
@@ -220,44 +227,44 @@ export default function ExpensesHistory({ expenses, onDeleteExpense, onUpdateExp
       <body>
         <div class="header">
           <div>
-            <h1>Digitizer Tax & Expense Report</h1>
-            <p class="subtitle">Generated on ${new Date().toLocaleString()} • Total ${filteredExpenses.length} Records</p>
+            <h1>Informe de impuestos y gastos de Digitizer</h1>
+            <p class="subtitle">Generado el ${new Date().toLocaleString(LOCALE)} • ${filteredExpenses.length} registros en total</p>
           </div>
         </div>
 
         <div class="kpi">
-          <p class="kpi-title">Total Filtered Spending</p>
-          <p class="kpi-val">${mainCurr}${totalAmount.toFixed(2)}</p>
+          <p class="kpi-title">Gasto total filtrado</p>
+          <p class="kpi-val">${formatCurrency(totalAmount, mainCurr)}</p>
         </div>
 
         <table>
           <thead>
             <tr>
-              <th>Date</th>
-              <th>Vendor / Merchant</th>
-              <th>Category</th>
-              <th>Line Items Breakdown</th>
-              ${includeConfidenceExport ? '<th>Confidence</th>' : ''}
-              <th style="text-align: right;">Amount</th>
+              <th>Fecha</th>
+              <th>Proveedor / comercio</th>
+              <th>Categoría</th>
+              <th>Desglose de artículos</th>
+              ${includeConfidenceExport ? '<th>Confianza</th>' : ''}
+              <th style="text-align: right;">Monto</th>
             </tr>
           </thead>
           <tbody>
             ${filteredExpenses.map((e) => `
               <tr>
-                <td style="white-space: nowrap;">${e.date || 'N/A'}</td>
-                <td><strong>${e.vendor || 'Scanned Receipt'}</strong></td>
-                <td><span class="badge">${e.category}</span></td>
+                <td style="white-space: nowrap;">${e.date || 'N/D'}</td>
+                <td><strong>${e.vendor || 'Recibo escaneado'}</strong></td>
+                <td><span class="badge">${categoryLabel(e.category)}</span></td>
                 <td>
                   ${(e.line_items && e.line_items.length > 0)
-                    ? `<ul class="items">${e.line_items.map((i) => `<li>${i.description}: <strong>${e.currency || '₹'}${i.amount}</strong></li>`).join('')}</ul>`
-                    : (e.raw_notes ? `<span style="font-style: italic; color:#71717a;">${e.raw_notes}</span>` : 'No item breakdown')}
+                    ? `<ul class="items">${e.line_items.map((i) => `<li>${i.description}: <strong>${formatCurrency(Number(i.amount), e.currency || DEFAULT_CURRENCY)}</strong></li>`).join('')}</ul>`
+                    : (e.raw_notes ? `<span style="font-style: italic; color:#71717a;">${e.raw_notes}</span>` : 'Sin desglose de artículos')}
                 </td>
                 ${includeConfidenceExport ? `<td>
-                  Vendor: ${Math.round((e.confidence?.vendor ?? 1.0) * 100)}%<br>
-                  Amount: ${Math.round((e.confidence?.amount ?? 1.0) * 100)}%<br>
-                  Date: ${Math.round((e.confidence?.date ?? 1.0) * 100)}%
+                  Proveedor: ${Math.round((e.confidence?.vendor ?? 1.0) * 100)}%<br>
+                  Monto: ${Math.round((e.confidence?.amount ?? 1.0) * 100)}%<br>
+                  Fecha: ${Math.round((e.confidence?.date ?? 1.0) * 100)}%
                 </td>` : ''}
-                <td style="text-align: right; font-weight: bold; white-space: nowrap;">${e.currency || '₹'}${Number(e.amount || 0).toFixed(2)}</td>
+                <td style="text-align: right; font-weight: bold; white-space: nowrap;">${formatCurrency(Number(e.amount || 0), e.currency || DEFAULT_CURRENCY)}</td>
               </tr>
             `).join('')}
           </tbody>
@@ -284,7 +291,7 @@ export default function ExpensesHistory({ expenses, onDeleteExpense, onUpdateExp
     setEditVendor(selectedExpense.vendor || '');
     setEditDate(selectedExpense.date || '');
     setEditAmount(selectedExpense.amount !== null ? selectedExpense.amount : '');
-    setEditCurrency(selectedExpense.currency || '₹');
+    setEditCurrency(selectedExpense.currency || DEFAULT_CURRENCY);
     setEditCategory(selectedExpense.category || 'misc');
     setEditLineItems(selectedExpense.line_items ? [...selectedExpense.line_items] : []);
     setEditNotes(selectedExpense.raw_notes || '');
@@ -310,15 +317,15 @@ export default function ExpensesHistory({ expenses, onDeleteExpense, onUpdateExp
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3 sm:space-y-4">
       {/* Header & Export Buttons */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-50">
-            Scanned History
+            Historial escaneado
           </h2>
           <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-            View, filter, edit & export historical expense records
+            Consulta, filtra, edita y exporta el historial de gastos
           </p>
         </div>
 
@@ -331,41 +338,37 @@ export default function ExpensesHistory({ expenses, onDeleteExpense, onUpdateExp
               onChange={(e) => setIncludeConfidenceExport(e.target.checked)}
               className="rounded border-zinc-300 dark:border-zinc-700 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
             />
-            <span>Include Confidence Scores</span>
+            <span>Incluir niveles de confianza</span>
           </label>
 
           {expenses.length > 0 && onClearHistory && (
             <button
-              onClick={() => {
-                if (confirm('Are you sure you want to clear all historical expense records? This action cannot be undone.')) {
-                  onClearHistory();
-                }
-              }}
+              onClick={() => setShowClearConfirm(true)}
               className="flex items-center space-x-1 px-2.5 py-1.5 rounded-xl border border-red-200 dark:border-red-900/40 bg-red-50/50 dark:bg-red-950/20 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40 transition-colors text-xs font-semibold cursor-pointer"
-              title="Clear all expense records"
+              title="Borrar todos los registros de gastos"
             >
               <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>
               </svg>
-              <span>Clear</span>
+              <span>Borrar</span>
             </button>
           )}
 
           <button
             onClick={handlePrintPDF}
             className="flex items-center space-x-1.5 px-3 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors text-xs font-semibold cursor-pointer"
-            title="Generate printable PDF report"
+            title="Generar informe PDF imprimible"
           >
             <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect width="12" height="8" x="6" y="14"/>
             </svg>
-            <span>PDF Report</span>
+            <span>Informe PDF</span>
           </button>
 
           <button
             onClick={handleExportCSV}
             className="flex items-center space-x-1.5 px-3 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors text-xs font-semibold cursor-pointer"
-            title="Export records to CSV file"
+            title="Exportar registros a un archivo CSV"
           >
             <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
@@ -391,7 +394,7 @@ export default function ExpensesHistory({ expenses, onDeleteExpense, onUpdateExp
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search vendor, item or note..."
+              placeholder="Buscar proveedor, artículo o nota..."
               className="w-full pl-8 pr-3 py-2 text-xs rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-50 focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
             />
           </div>
@@ -402,21 +405,21 @@ export default function ExpensesHistory({ expenses, onDeleteExpense, onUpdateExp
             onChange={(e) => setSelectedCategory(e.target.value)}
             className="w-full px-3 py-2 text-xs rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-50 focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
           >
-            <option value="all">All Categories ({expenses.length})</option>
-            <option value="meals">🍷 Food & Dining</option>
-            <option value="inventory">📦 Inventory / Resale</option>
-            <option value="transport">🚚 Transport & Fuel</option>
-            <option value="utilities">⚡ Utilities & Bills</option>
-            <option value="rent">🏢 Rent & Space</option>
-            <option value="supplies">🛒 Store Supplies</option>
-            <option value="equipment">⚙️ Equipment</option>
-            <option value="marketing">📢 Marketing & Ads</option>
-            <option value="repairs">🛠️ Repairs & Maintenance</option>
-            <option value="software">💻 Software & Subscriptions</option>
-            <option value="services">💼 Professional Services</option>
-            <option value="taxes">🏛️ Taxes & GST</option>
-            <option value="insurance">🛡️ Insurance</option>
-            <option value="misc">📁 Miscellaneous</option>
+            <option value="all">Todas las categorías ({expenses.length})</option>
+            <option value="meals">🍷 Comidas</option>
+            <option value="inventory">📦 Inventario / reventa</option>
+            <option value="transport">🚚 Transporte y combustible</option>
+            <option value="utilities">⚡ Servicios y facturas</option>
+            <option value="rent">🏢 Alquiler y local</option>
+            <option value="supplies">🛒 Útiles de la tienda</option>
+            <option value="equipment">⚙️ Equipos</option>
+            <option value="marketing">📢 Marketing y publicidad</option>
+            <option value="repairs">🛠️ Reparaciones y mantenimiento</option>
+            <option value="software">💻 Software y suscripciones</option>
+            <option value="services">💼 Servicios profesionales</option>
+            <option value="taxes">🏛️ Impuestos e IVA</option>
+            <option value="insurance">🛡️ Seguros</option>
+            <option value="misc">📁 Otros gastos</option>
           </select>
         </div>
       )}
@@ -428,18 +431,18 @@ export default function ExpensesHistory({ expenses, onDeleteExpense, onUpdateExp
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-zinc-50 dark:bg-zinc-900 text-zinc-600 dark:text-zinc-400 text-xs font-semibold border-b border-zinc-200 dark:border-zinc-800">
-                  <th className="px-4 py-3">Vendor / Merchant</th>
-                  <th className="px-4 py-3">Date</th>
-                  <th className="px-4 py-3">Category</th>
-                  <th className="px-4 py-3 text-right">Amount</th>
-                  <th className="px-4 py-3 text-center">Receipt</th>
-                  <th className="px-4 py-3 text-center">Actions</th>
+                  <th className="px-4 py-3">Proveedor / comercio</th>
+                  <th className="px-4 py-3">Fecha</th>
+                  <th className="px-4 py-3">Categoría</th>
+                  <th className="px-4 py-3 text-right">Monto</th>
+                  <th className="px-4 py-3 text-center">Recibo</th>
+                  <th className="px-4 py-3 text-center">Acciones</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100 dark:divide-zinc-900">
                 {filteredExpenses.map((expense) => {
                   const style = CATEGORY_STYLES[expense.category] || CATEGORY_STYLES.misc;
-                  const curr = expense.currency || '₹';
+                  const curr = expense.currency || DEFAULT_CURRENCY;
 
                   return (
                     <tr
@@ -448,10 +451,10 @@ export default function ExpensesHistory({ expenses, onDeleteExpense, onUpdateExp
                     >
                       <td className="px-4 py-3 font-semibold text-zinc-900 dark:text-zinc-50">
                         <div className="flex items-center space-x-2">
-                          <span>{expense.vendor || 'Scanned Receipt'}</span>
+                          <span>{expense.vendor || 'Recibo escaneado'}</span>
                           {expense.line_items && expense.line_items.length > 0 && (
                             <span className="text-[10px] bg-zinc-100 dark:bg-zinc-900 text-zinc-500 px-1.5 py-0.5 rounded-md font-medium">
-                              {expense.line_items.length} items
+                              {expense.line_items.length} artículo{expense.line_items.length === 1 ? '' : 's'}
                             </span>
                           )}
                         </div>
@@ -465,7 +468,7 @@ export default function ExpensesHistory({ expenses, onDeleteExpense, onUpdateExp
                         </span>
                       </td>
                       <td className="px-4 py-3 text-right font-extrabold text-zinc-950 dark:text-white whitespace-nowrap">
-                        {curr}{expense.amount !== null ? expense.amount.toFixed(2) : '0.00'}
+                        {formatCurrency(expense.amount !== null ? expense.amount : 0, curr)}
                       </td>
                       <td className="px-4 py-3 text-center">
                         {expense.image_thumbnail ? (
@@ -477,11 +480,11 @@ export default function ExpensesHistory({ expenses, onDeleteExpense, onUpdateExp
                               setRotation(0);
                             }}
                             className="relative group inline-block cursor-pointer"
-                            title="Click to zoom receipt"
+                            title="Haz clic para ampliar el recibo"
                           >
                             <img
                               src={expense.image_thumbnail}
-                              alt="Receipt thumb"
+                              alt="Miniatura del recibo"
                               className="w-8 h-8 object-cover rounded-lg border border-zinc-200 dark:border-zinc-700 shadow-2xs group-hover:opacity-80 transition-opacity"
                             />
                           </button>
@@ -494,16 +497,16 @@ export default function ExpensesHistory({ expenses, onDeleteExpense, onUpdateExp
                           <button
                             onClick={() => handleOpenDetail(expense)}
                             className="p-1.5 rounded-lg text-zinc-500 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-                            title="View / Edit details"
+                            title="Ver / editar detalles"
                           >
                             <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                               <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>
                             </svg>
                           </button>
                           <button
-                            onClick={() => onDeleteExpense(expense.id)}
+                            onClick={() => setExpenseToDelete(expense)}
                             className="p-1.5 rounded-lg text-zinc-400 hover:text-red-500 dark:hover:text-red-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
-                            title="Delete expense"
+                            title="Eliminar gasto"
                           >
                             <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                               <path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>
@@ -526,12 +529,12 @@ export default function ExpensesHistory({ expenses, onDeleteExpense, onUpdateExp
             </svg>
           </div>
           <p className="text-xs font-semibold text-zinc-700 dark:text-zinc-300">
-            {expenses.length === 0 ? 'No historical expenses saved yet' : 'No expenses match search criteria'}
+            {expenses.length === 0 ? 'Aún no hay gastos guardados en el historial' : 'Ningún gasto coincide con la búsqueda'}
           </p>
           <p className="text-[11px] text-zinc-400 max-w-xs">
             {expenses.length === 0
-              ? 'Upload a receipt on the left panel to begin scanning and organizing.'
-              : 'Try clearing your search query or switching categories.'}
+              ? 'Sube un recibo en el panel de la izquierda para empezar a escanear y organizar.'
+              : 'Prueba a borrar la búsqueda o a cambiar de categoría.'}
           </p>
         </div>
       )}
@@ -539,10 +542,10 @@ export default function ExpensesHistory({ expenses, onDeleteExpense, onUpdateExp
       {/* Detail / Edit Modal */}
       {selectedExpense && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
-          <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-2xl w-full max-w-lg overflow-hidden shadow-2xl space-y-4 p-6">
+          <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-2xl w-full max-w-lg overflow-visible shadow-2xl space-y-4 p-6">
             <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-900 pb-3">
               <h3 className="text-base font-bold text-zinc-900 dark:text-zinc-50">
-                {isEditing ? 'Edit Expense Record' : 'Expense Details'}
+                {isEditing ? 'Editar registro de gasto' : 'Detalles del gasto'}
               </h3>
               <button
                 type="button"
@@ -554,10 +557,10 @@ export default function ExpensesHistory({ expenses, onDeleteExpense, onUpdateExp
             </div>
 
             {isEditing ? (
-              <div className="space-y-4">
+              <div className="space-y-3 sm:space-y-4">
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="text-[10px] font-bold text-zinc-500 uppercase">Vendor</label>
+                    <label className="text-[10px] font-bold text-zinc-500 uppercase">Proveedor</label>
                     <input
                       type="text"
                       value={editVendor}
@@ -566,7 +569,7 @@ export default function ExpensesHistory({ expenses, onDeleteExpense, onUpdateExp
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] font-bold text-zinc-500 uppercase">Date</label>
+                    <label className="text-[10px] font-bold text-zinc-500 uppercase">Fecha</label>
                     <input
                       type="date"
                       value={editDate}
@@ -575,7 +578,7 @@ export default function ExpensesHistory({ expenses, onDeleteExpense, onUpdateExp
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] font-bold text-zinc-500 uppercase">Amount ({editCurrency})</label>
+                    <label className="text-[10px] font-bold text-zinc-500 uppercase">Monto ({editCurrency})</label>
                     <input
                       type="number"
                       step="0.01"
@@ -585,33 +588,18 @@ export default function ExpensesHistory({ expenses, onDeleteExpense, onUpdateExp
                     />
                   </div>
                   <div>
-                    <label className="text-[10px] font-bold text-zinc-500 uppercase">Category</label>
-                    <select
+                    <label className="text-[10px] font-bold text-zinc-500 uppercase">Categoría</label>
+                    <CategorySelect
                       value={editCategory}
-                      onChange={(e) => setEditCategory(e.target.value as ExpenseCategory)}
-                      className="w-full px-3 py-1.5 text-xs border rounded-xl dark:border-zinc-800 bg-transparent text-zinc-900 dark:text-white"
-                    >
-                      <option value="meals">🍷 Food & Dining</option>
-                      <option value="inventory">📦 Inventory</option>
-                      <option value="transport">🚚 Transport</option>
-                      <option value="utilities">⚡ Utilities</option>
-                      <option value="rent">🏢 Rent</option>
-                      <option value="supplies">🛒 Supplies</option>
-                      <option value="equipment">⚙️ Equipment</option>
-                      <option value="marketing">📢 Marketing</option>
-                      <option value="repairs">🛠️ Repairs</option>
-                      <option value="software">💻 Software</option>
-                      <option value="services">💼 Services</option>
-                      <option value="taxes">🏛️ Taxes</option>
-                      <option value="insurance">🛡️ Insurance</option>
-                      <option value="misc">📁 Misc</option>
-                    </select>
+                      onChange={setEditCategory}
+                      triggerClassName="w-full px-3 py-1.5 text-xs border rounded-xl dark:border-zinc-800 bg-transparent text-zinc-900 dark:text-white"
+                    />
                   </div>
                 </div>
 
                 {/* Edit Line Items */}
                 <div className="space-y-2">
-                  <label className="text-[10px] font-bold text-zinc-500 uppercase">Line Items</label>
+                  <label className="text-[10px] font-bold text-zinc-500 uppercase">Artículos detallados</label>
                   <div className="max-h-36 overflow-y-auto space-y-1">
                     {editLineItems.map((item, i) => (
                       <div key={i} className="flex gap-2 items-center">
@@ -646,28 +634,28 @@ export default function ExpensesHistory({ expenses, onDeleteExpense, onUpdateExp
                     onClick={() => setIsEditing(false)}
                     className="px-3 py-1.5 text-xs font-semibold rounded-xl border dark:border-zinc-800"
                   >
-                    Cancel
+                    Cancelar
                   </button>
                   <button
                     onClick={handleSaveEdit}
                     className="px-4 py-1.5 text-xs font-semibold rounded-xl bg-indigo-600 text-white"
                   >
-                    Save Changes
+                    Guardar cambios
                   </button>
                 </div>
               </div>
             ) : (
-              <div className="space-y-4">
+              <div className="space-y-3 sm:space-y-4">
                 <div className="flex justify-between items-start">
                   <div>
                     <h4 className="text-base font-bold text-zinc-900 dark:text-white">
-                      {selectedExpense.vendor || 'Scanned Receipt'}
+                      {selectedExpense.vendor || 'Recibo escaneado'}
                     </h4>
                     <p className="text-xs text-zinc-500">{formatDate(selectedExpense.date)}</p>
                   </div>
                   <div className="text-right">
                     <p className="text-lg font-extrabold text-indigo-600 dark:text-indigo-400">
-                      {selectedExpense.currency || '₹'}{selectedExpense.amount?.toFixed(2)}
+                      {formatCurrency(selectedExpense.amount ?? 0, selectedExpense.currency || DEFAULT_CURRENCY)}
                     </p>
                     <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${CATEGORY_STYLES[selectedExpense.category]?.badge || ''}`}>
                       {CATEGORY_STYLES[selectedExpense.category]?.label || selectedExpense.category}
@@ -681,8 +669,8 @@ export default function ExpensesHistory({ expenses, onDeleteExpense, onUpdateExp
                     <table className="w-full text-xs">
                       <thead className="bg-zinc-50 dark:bg-zinc-900">
                         <tr>
-                          <th className="px-3 py-1.5">Item</th>
-                          <th className="px-3 py-1.5 text-right">Price</th>
+                          <th className="px-3 py-1.5">Artículo</th>
+                          <th className="px-3 py-1.5 text-right">Precio</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-zinc-100 dark:divide-zinc-900">
@@ -690,7 +678,7 @@ export default function ExpensesHistory({ expenses, onDeleteExpense, onUpdateExp
                           <tr key={idx}>
                             <td className="px-3 py-1.5">{item.description}</td>
                             <td className="px-3 py-1.5 text-right font-bold">
-                              {selectedExpense.currency || '₹'}{item.amount.toFixed(2)}
+                              {formatCurrency(item.amount, selectedExpense.currency || DEFAULT_CURRENCY)}
                             </td>
                           </tr>
                         ))}
@@ -702,7 +690,7 @@ export default function ExpensesHistory({ expenses, onDeleteExpense, onUpdateExp
                 {/* Raw Notes */}
                 {selectedExpense.raw_notes && (
                   <div className="p-3 bg-zinc-50 dark:bg-zinc-900/40 rounded-xl text-xs space-y-1">
-                    <p className="font-bold text-zinc-500 uppercase text-[10px]">Notes & OCR Text</p>
+                    <p className="font-bold text-zinc-500 uppercase text-[10px]">Notas y texto OCR</p>
                     <p className="text-zinc-700 dark:text-zinc-300 font-mono whitespace-pre-wrap">
                       {selectedExpense.raw_notes}
                     </p>
@@ -715,7 +703,7 @@ export default function ExpensesHistory({ expenses, onDeleteExpense, onUpdateExp
                       onClick={handleStartEdit}
                       className="px-4 py-1.5 text-xs font-semibold rounded-xl bg-indigo-600 text-white cursor-pointer"
                     >
-                      Edit Expense
+                      Editar gasto
                     </button>
                   )}
                 </div>
@@ -735,7 +723,7 @@ export default function ExpensesHistory({ expenses, onDeleteExpense, onUpdateExp
                 type="button"
                 onClick={() => setZoomLevel((z) => Math.max(0.5, z - 0.25))}
                 className="hover:text-indigo-400 font-bold px-2 cursor-pointer"
-                title="Zoom Out"
+                title="Alejar"
               >
                 - Zoom
               </button>
@@ -744,7 +732,7 @@ export default function ExpensesHistory({ expenses, onDeleteExpense, onUpdateExp
                 type="button"
                 onClick={() => setZoomLevel((z) => Math.min(3, z + 0.25))}
                 className="hover:text-indigo-400 font-bold px-2 cursor-pointer"
-                title="Zoom In"
+                title="Acercar"
               >
                 + Zoom
               </button>
@@ -753,9 +741,9 @@ export default function ExpensesHistory({ expenses, onDeleteExpense, onUpdateExp
                 type="button"
                 onClick={() => setRotation((r) => (r + 90) % 360)}
                 className="hover:text-indigo-400 font-bold px-2 cursor-pointer"
-                title="Rotate 90°"
+                title="Girar 90°"
               >
-                🔄 Rotate
+                🔄 Girar
               </button>
               <span>•</span>
               <button
@@ -763,7 +751,7 @@ export default function ExpensesHistory({ expenses, onDeleteExpense, onUpdateExp
                 onClick={() => setLightboxImage(null)}
                 className="text-rose-400 font-bold px-2 cursor-pointer"
               >
-                Close ✕
+                Cerrar ✕
               </button>
             </div>
 
@@ -771,7 +759,7 @@ export default function ExpensesHistory({ expenses, onDeleteExpense, onUpdateExp
             <div className="overflow-auto max-h-[80vh] w-full flex justify-center p-4 bg-zinc-950/50 rounded-2xl border border-zinc-800">
               <img
                 src={lightboxImage}
-                alt="Full Scanned Receipt"
+                alt="Recibo escaneado completo"
                 className="object-contain transition-transform duration-200 rounded-lg shadow-2xl"
                 style={{
                   transform: `scale(${zoomLevel}) rotate(${rotation}deg)`,
@@ -782,6 +770,37 @@ export default function ExpensesHistory({ expenses, onDeleteExpense, onUpdateExp
           </div>
         </div>
       )}
+
+      {/* Single expense delete confirmation */}
+      <ConfirmDialog
+        open={expenseToDelete !== null}
+        title="Eliminar registro de gasto"
+        description={
+          expenseToDelete
+            ? `¿Seguro que quieres eliminar «${expenseToDelete.vendor || 'Recibo escaneado'}»? Esta acción no se puede deshacer.`
+            : ''
+        }
+        confirmLabel="Sí, eliminar"
+        onCancel={() => setExpenseToDelete(null)}
+        onConfirm={() => {
+          if (!expenseToDelete) return;
+          onDeleteExpense(expenseToDelete.id);
+          setExpenseToDelete(null);
+        }}
+      />
+
+      {/* Clear all history confirmation */}
+      <ConfirmDialog
+        open={showClearConfirm}
+        title="Borrar todo el historial"
+        description={`Se eliminarán los ${expenses.length} registros guardados. Esta acción no se puede deshacer.`}
+        confirmLabel="Sí, borrar todo"
+        onCancel={() => setShowClearConfirm(false)}
+        onConfirm={() => {
+          onClearHistory?.();
+          setShowClearConfirm(false);
+        }}
+      />
     </div>
   );
 }

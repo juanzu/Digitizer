@@ -13,8 +13,9 @@ export default function Home() {
   const [isProcessing, setIsProcessing] = useState(false);
   const [scannedReceipt, setScannedReceipt] = useState<ProcessedReceiptResponse | null>(null);
   const [uploadedImage, setUploadedImage] = useState<string | null>(null);
+  const [isImageExpanded, setIsImageExpanded] = useState(false);
   const [isLiveApi, setIsLiveApi] = useState(false);
-  const [activeProvider, setActiveProvider] = useState<string>('Offline Tesseract OCR');
+  const [activeProvider, setActiveProvider] = useState<string>('OCR local de Tesseract');
   const [isLoadingHistory, setIsLoadingHistory] = useState(true);
 
   // API Key Settings Modal
@@ -43,7 +44,7 @@ export default function Home() {
           setExpenses(data);
         }
       } catch (err) {
-        console.error('Failed to load expenses:', err);
+        console.error('No se pudieron cargar los gastos:', err);
       } finally {
         setIsLoadingHistory(false);
       }
@@ -54,27 +55,46 @@ export default function Home() {
         if (statusRes.ok) {
           const statusData = await statusRes.json();
           setIsLiveApi(statusData.live || !!savedKey);
-          setActiveProvider(savedKey ? `${savedProvider.toUpperCase()} Vision AI` : statusData.provider || 'Offline Tesseract OCR');
+          setActiveProvider(savedKey ? `${savedProvider.toUpperCase()} · IA de visión` : statusData.provider || 'OCR local de Tesseract');
         }
       } catch (err) {
-        console.error('Failed to check API status:', err);
+        console.error('No se pudo verificar el estado de la API:', err);
       }
     }
 
     loadData();
   }, []);
 
+  // Fullscreen receipt preview: lock background scroll and close with Escape.
+  useEffect(() => {
+    if (!isImageExpanded) return;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setIsImageExpanded(false);
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isImageExpanded]);
+
   const handleSaveApiKey = () => {
     if (apiKeyInput.trim()) {
       localStorage.setItem('digitizer_api_key', apiKeyInput.trim());
       localStorage.setItem('digitizer_api_provider', providerInput);
       setIsLiveApi(true);
-      setActiveProvider(`${providerInput.toUpperCase()} Vision AI`);
+      setActiveProvider(`${providerInput.toUpperCase()} · IA de visión`);
     } else {
       localStorage.removeItem('digitizer_api_key');
       localStorage.removeItem('digitizer_api_provider');
       setIsLiveApi(false);
-      setActiveProvider('Offline Tesseract OCR');
+      setActiveProvider('OCR local de Tesseract');
     }
     setShowKeyModal(false);
   };
@@ -83,6 +103,7 @@ export default function Home() {
   const handleReceiptUpload = async (base64Image: string, sampleData?: ProcessedReceiptResponse) => {
     setIsProcessing(true);
     setUploadedImage(base64Image);
+    setIsImageExpanded(false);
     setScannedReceipt(null);
 
     if (sampleData) {
@@ -130,7 +151,7 @@ export default function Home() {
         category: 'misc',
         line_items: [],
         confidence: { vendor: 0, date: 0, amount: 0, category: 0 },
-        raw_notes: 'Server request failed. Please fill details manually.',
+        raw_notes: 'La solicitud al servidor falló. Completa los datos manualmente.',
       });
     } finally {
       setIsProcessing(false);
@@ -162,12 +183,13 @@ export default function Home() {
         setExpenses((prev) => [savedExpense, ...prev]);
         setScannedReceipt(null);
         setUploadedImage(null);
+        setIsImageExpanded(false);
       } else {
-        alert('Failed to save expense');
+        alert('No se pudo guardar el gasto');
       }
     } catch (err) {
       console.error('Error saving expense:', err);
-      alert('Error saving expense');
+      alert('Error al guardar el gasto');
     }
   };
 
@@ -180,11 +202,11 @@ export default function Home() {
       if (res.ok) {
         setExpenses([]);
       } else {
-        alert('Failed to clear expenses history.');
+        alert('No se pudo borrar el historial de gastos.');
       }
     } catch (err) {
       console.error('Error clearing expenses history:', err);
-      alert('Error clearing expenses history.');
+      alert('Error al borrar el historial de gastos.');
     }
   };
 
@@ -197,11 +219,11 @@ export default function Home() {
       if (res.ok) {
         setExpenses((prev) => prev.filter((e) => e.id !== id));
       } else {
-        alert('Failed to delete expense');
+        alert('No se pudo eliminar el gasto');
       }
     } catch (err) {
       console.error('Error deleting expense:', err);
-      alert('Error deleting expense');
+      alert('Error al eliminar el gasto');
     }
   };
 
@@ -217,11 +239,11 @@ export default function Home() {
         const updatedExpense = await res.json();
         setExpenses((prev) => prev.map((e) => (e.id === id ? updatedExpense : e)));
       } else {
-        alert('Failed to update expense');
+        alert('No se pudo actualizar el gasto');
       }
     } catch (err) {
       console.error('Error updating expense:', err);
-      alert('Error updating expense');
+      alert('Error al actualizar el gasto');
     }
   };
 
@@ -240,7 +262,7 @@ export default function Home() {
         amount: 1.0,
         category: 1.0,
       },
-      raw_notes: 'Manually created record.',
+      raw_notes: 'Registro creado manualmente.',
     });
   };
 
@@ -248,23 +270,24 @@ export default function Home() {
   const handleDiscard = () => {
     setScannedReceipt(null);
     setUploadedImage(null);
+    setIsImageExpanded(false);
   };
 
   return (
     <div className="flex flex-col min-h-screen bg-zinc-50 dark:bg-black text-zinc-900 dark:text-zinc-50 font-sans transition-colors duration-300">
       {/* Header */}
-      <header className="sticky top-0 z-40 w-full border-b border-zinc-200 dark:border-zinc-800 bg-white/80 dark:bg-black/80 backdrop-blur-md">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          <div className="flex items-center space-x-3">
-            <div className="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-md shadow-indigo-500/10">
-              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+      <header className="sticky top-0 z-40 w-full border-b border-zinc-200 dark:border-zinc-800 bg-white/90 dark:bg-black/90 backdrop-blur-md">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-2 sm:h-16 sm:py-0 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            <div className="w-8 h-8 sm:w-9 sm:h-9 shrink-0 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-md shadow-indigo-500/10">
+              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" className="sm:w-5 sm:h-5">
                 <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/>
                 <path d="M16 8H8"/><path d="M16 12H8"/><path d="M13 16H8"/>
               </svg>
             </div>
-            <div>
-              <h1 className="text-base font-extrabold tracking-tight">Digitizer</h1>
-              <p className="text-[10px] text-zinc-500 dark:text-zinc-400 font-medium">Receipt OCR & Expense Hub</p>
+            <div className="min-w-0">
+              <h1 className="text-sm sm:text-base font-extrabold tracking-tight leading-tight truncate">Digitizer</h1>
+              <p className="text-[10px] text-zinc-500 dark:text-zinc-400 font-medium leading-tight line-clamp-2 sm:line-clamp-1">OCR de recibos y gestor de gastos</p>
             </div>
           </div>
 
@@ -277,11 +300,11 @@ export default function Home() {
                   ? 'bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/20'
                   : 'bg-indigo-500/10 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 border-indigo-500/30 hover:bg-indigo-500/20'
               }`}
-              title="Click to configure Vision AI API Key for handwriting OCR"
+              title="Haz clic para configurar la clave de API de IA de visión para OCR de manuscritos"
             >
               <span className={`h-1.5 w-1.5 rounded-full ${isLiveApi ? 'bg-emerald-500 animate-pulse' : 'bg-indigo-500'}`} />
               <span>{activeProvider}</span>
-              <span className="text-[10px] text-zinc-400 font-normal">⚙️</span>
+              <span className="text-[10px] text-zinc-400 font-normal">⚙</span>
             </button>
 
             {/* Theme Toggle */}
@@ -294,7 +317,7 @@ export default function Home() {
                 id="add-manually-btn"
                 className="px-4 py-2 rounded-xl bg-zinc-950 dark:bg-white text-white dark:text-black hover:bg-indigo-600 dark:hover:bg-indigo-400 hover:text-white dark:hover:text-black shadow-sm font-semibold text-xs tracking-wide transition-all cursor-pointer"
               >
-                Add Manually
+                Agregar
               </button>
             )}
           </div>
@@ -302,17 +325,17 @@ export default function Home() {
       </header>
 
       {/* Main Container */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6 lg:gap-8">
           
           {/* Left Column - Scanner & Details Editor (takes 2 cols) */}
-          <div className="lg:col-span-2 space-y-6">
+          <div className="lg:col-span-2 space-y-4 sm:space-y-6">
             {!scannedReceipt ? (
-              <div className="bg-white dark:bg-zinc-950 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-6 space-y-6 shadow-xs">
+              <div className="bg-white dark:bg-zinc-950 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-4 sm:p-6 space-y-4 sm:space-y-6 shadow-xs">
                 <div>
-                  <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-50">Upload Receipt</h2>
+                  <h2 className="text-lg font-bold text-zinc-900 dark:text-zinc-50">Subir recibo</h2>
                   <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                    Select an image of your invoice, bill, handwritten note, or receipt to digitize it.
+                    Selecciona una imagen de tu factura, cuenta, nota manuscrita o recibo para digitalizarlo.
                   </p>
                 </div>
                 <ReceiptUploader onUpload={handleReceiptUpload} isProcessing={isProcessing} />
@@ -321,26 +344,23 @@ export default function Home() {
               <div className="bg-white dark:bg-zinc-950 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-6 shadow-xs">
                 {uploadedImage ? (
                   /* Split view for uploaded receipts: visual on left, editor on right */
-                  <div className="grid grid-cols-1 md:grid-cols-5 gap-6">
+                  <div className="grid grid-cols-1 md:grid-cols-5 gap-4 sm:gap-6">
                     {/* Left: Image Viewer */}
                     <div className="md:col-span-2 space-y-2">
                       <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">Receipt View</span>
+                        <span className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">Vista del recibo</span>
                         <button
-                          onClick={() => {
-                            const w = window.open();
-                            w?.document.write(`<img src="${uploadedImage}" style="max-width:100%; max-height:100vh; display:block; margin:auto;" />`);
-                          }}
-                          className="text-[10px] text-indigo-500 hover:text-indigo-600 font-semibold"
+                          onClick={() => setIsImageExpanded(true)}
+                          className="text-[10px] text-indigo-500 hover:text-indigo-600 font-semibold cursor-pointer"
                         >
-                          Expand Image
+                          Ampliar imagen
                         </button>
                       </div>
                       <div className="border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-900/50 p-2 overflow-hidden flex items-center justify-center max-h-[350px] md:max-h-[500px]">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img
                           src={uploadedImage}
-                          alt="Receipt upload"
+                          alt="Recibo subido"
                           className="max-w-full max-h-[330px] md:max-h-[480px] object-contain rounded-lg"
                         />
                       </div>
@@ -369,16 +389,16 @@ export default function Home() {
           {/* Right Column - Stats & History */}
           <div className="space-y-8">
             {/* Analytics */}
-            <div className="bg-white dark:bg-zinc-950 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-6 shadow-xs">
+            <div className="bg-white dark:bg-zinc-950 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-4 sm:p-6 shadow-xs">
               <AnalyticsPanel expenses={expenses} />
             </div>
 
             {/* History */}
-            <div className="bg-white dark:bg-zinc-950 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-6 shadow-xs">
+            <div className="bg-white dark:bg-zinc-950 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-4 sm:p-6 shadow-xs">
               {isLoadingHistory ? (
                 <div className="flex flex-col items-center justify-center py-12 text-zinc-400 space-y-2">
                   <div className="w-6 h-6 border-2 border-zinc-300 border-t-indigo-500 rounded-full animate-spin" />
-                  <span className="text-xs">Loading expenses...</span>
+                  <span className="text-xs">Cargando gastos...</span>
                 </div>
               ) : (
                 <ExpensesHistory
@@ -394,13 +414,52 @@ export default function Home() {
         </div>
       </main>
 
+      {/* Fullscreen receipt preview */}
+      {isImageExpanded && uploadedImage && (
+        <div
+          className="fixed inset-0 z-50 flex flex-col bg-black/95 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Vista ampliada del recibo"
+          onClick={() => setIsImageExpanded(false)}
+        >
+          <div
+            className="flex items-center justify-between gap-3 border-b border-white/10 px-3 py-2.5 sm:px-6"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <span className="text-xs font-semibold text-white sm:text-sm">Vista ampliada del recibo</span>
+            <div className="flex items-center gap-2">
+              <span className="hidden text-[11px] text-white/50 sm:inline">Pulsa Esc para cerrar</span>
+              <button
+                type="button"
+                onClick={() => setIsImageExpanded(false)}
+                className="cursor-pointer rounded-lg border border-white/15 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-white/10"
+              >
+                Cerrar ✕
+              </button>
+            </div>
+          </div>
+          <div
+            className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-2 sm:p-6"
+            onClick={(event) => event.stopPropagation()}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={uploadedImage}
+              alt="Recibo ampliado"
+              className="max-h-full max-w-full rounded-lg object-contain shadow-2xl"
+            />
+          </div>
+        </div>
+      )}
+
       {/* API Key Modal */}
       {showKeyModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className="w-full max-w-md bg-white dark:bg-zinc-950 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-6 shadow-2xl space-y-4">
+          <div className="w-full max-w-md bg-white dark:bg-zinc-950 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-4 sm:p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-zinc-100 dark:border-zinc-900 pb-3">
               <h3 className="text-base font-bold text-zinc-900 dark:text-white">
-                Configure Vision AI Engine Key
+                Configurar clave del motor de IA de visión
               </h3>
               <button
                 onClick={() => setShowKeyModal(false)}
@@ -411,20 +470,20 @@ export default function Home() {
             </div>
 
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
-              For state-of-the-art handwritten receipt parsing, paste a Gemini 2.0, OpenAI, or Claude API key below. If blank, local Tesseract OCR will run.
+              Para un análisis avanzado de recibos manuscritos, pega a continuación una clave de API de Gemini 2.0, OpenAI o Claude. Si la dejas en blanco, se usará el OCR local Tesseract.
             </p>
 
             <div className="space-y-3">
               <div>
                 <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 block mb-1">
-                  AI Provider
+                  Proveedor de IA
                 </label>
                 <select
                   value={providerInput}
                   onChange={(e) => setProviderInput(e.target.value as any)}
                   className="w-full px-3 py-2 text-xs rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100"
                 >
-                  <option value="gemini">Google Gemini 2.0 Flash (Recommended for handwriting)</option>
+                  <option value="gemini">Google Gemini 2.0 Flash (recomendado para manuscritos)</option>
                   <option value="openai">OpenAI GPT-4o Vision</option>
                   <option value="claude">Anthropic Claude 3.5 Sonnet</option>
                 </select>
@@ -432,13 +491,13 @@ export default function Home() {
 
               <div>
                 <label className="text-xs font-semibold text-zinc-700 dark:text-zinc-300 block mb-1">
-                  API Key
+                  Clave de API
                 </label>
                 <input
                   type="password"
                   value={apiKeyInput}
                   onChange={(e) => setApiKeyInput(e.target.value)}
-                  placeholder="AIzaSy... or sk-..."
+                  placeholder="AIzaSy... o sk-..."
                   className="w-full px-3 py-2 text-xs rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 font-mono"
                 />
               </div>
@@ -449,21 +508,21 @@ export default function Home() {
                 onClick={() => setShowKeyModal(false)}
                 className="px-3.5 py-1.5 text-xs font-semibold rounded-xl border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-900"
               >
-                Cancel
+                Cancelar
               </button>
               <button
                 onClick={handleSaveApiKey}
                 className="px-4 py-1.5 text-xs font-semibold rounded-xl bg-indigo-600 text-white hover:bg-indigo-700"
               >
-                Save Settings
+                Guardar ajustes
               </button>
             </div>
           </div>
         </div>
       )}
 
-      <footer className="mt-auto border-t border-zinc-200 dark:border-zinc-800 py-6 bg-white dark:bg-black text-center text-xs text-zinc-500">
-        <p>© 2026 Digitizer. Crafted for small traders.</p>
+      <footer className="mt-auto border-t border-zinc-200 dark:border-zinc-800 py-4 sm:py-6 bg-white dark:bg-black text-center text-[11px] sm:text-xs text-zinc-500 px-3">
+        <p>© 2026 Digitizer. Hecho para pequeños comerciantes.</p>
       </footer>
     </div>
   );

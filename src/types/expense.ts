@@ -31,7 +31,7 @@ export interface Expense {
   vendor: string | null;
   date: string | null; // ISO format if determinable, else null
   amount: number | null;
-  currency?: string; // e.g. "₹", "£", "$", "€"
+  currency?: string; // e.g. "$", "US$", "€", "£"
   category: ExpenseCategory;
   line_items: LineItem[];
   confidence: ConfidenceScores;
@@ -54,7 +54,7 @@ export interface ProcessedReceiptResponse {
   vendor: string | null;
   date: string | null;
   amount: number | null;
-  currency?: string; // e.g. "₹", "£", "$", "€"
+  currency?: string; // e.g. "$", "US$", "€", "£"
   category: ExpenseCategory;
   line_items: LineItem[];
   confidence: ConfidenceScores;

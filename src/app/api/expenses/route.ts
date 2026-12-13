@@ -8,8 +8,8 @@ export async function GET() {
     const expenses = await getExpenses();
     return NextResponse.json(expenses);
   } catch (error) {
-    console.error('Error fetching expenses API:', error);
-    return NextResponse.json({ error: 'Failed to fetch expenses' }, { status: 500 });
+    console.error('Error al obtener gastos desde la API:', error);
+    return NextResponse.json({ error: 'No se pudieron obtener los gastos' }, { status: 500 });
   }
 }
 
@@ -45,8 +45,8 @@ export async function POST(request: Request) {
 
     return NextResponse.json(newExpense);
   } catch (error) {
-    console.error('Error creating expense API:', error);
-    return NextResponse.json({ error: 'Failed to create expense' }, { status: 500 });
+    console.error('Error al crear el gasto desde la API:', error);
+    return NextResponse.json({ error: 'No se pudo crear el gasto' }, { status: 500 });
   }
 }
 
@@ -56,8 +56,8 @@ export async function DELETE() {
     await clearExpenses();
     return NextResponse.json({ success: true });
   } catch (error) {
-    console.error('Error clearing expenses API:', error);
-    return NextResponse.json({ error: 'Failed to clear expenses' }, { status: 500 });
+    console.error('Error al borrar los gastos desde la API:', error);
+    return NextResponse.json({ error: 'No se pudieron borrar los gastos' }, { status: 500 });
   }
 }
 
