@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { getSupabaseServerClient } from '@/lib/supabase/server';
 import { updateExpense, deleteExpense } from '@/lib/expensesStore';
 import {
   apiErrorResponse,
@@ -28,6 +29,27 @@ export async function PATCH(
   }
 
   try {
+    const supabase = getSupabaseServerClient();
+    const { data: { user }, error: userError } = await supabase.auth.getUser();
+
+    if (userError || !user) {
+      return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
+    }
+
+    // Verificar que el gasto pertenezca al usuario actual
+    const { data: existing, error: readError } = await supabase
+      .from('expenses')
+      .select('user_id')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (readError || !existing || existing.user_id !== user.id) {
+      return NextResponse.json(
+        { error: 'Gasto no encontrado o no tiene permiso.' },
+        { status: 404 }
+      );
+    }
+
     const updated = await updateExpense(id, body);
     if (!updated) {
       return NextResponse.json(
@@ -55,6 +77,27 @@ export async function DELETE(
   }
 
   try {
+    const supabase = getSupabaseServerClient();
+    const { data: { user }, error: userError } = await supabase.auth.getUser();
+
+    if (userError || !user) {
+      return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
+    }
+
+    // Verificar que el gasto pertenezca al usuario actual
+    const { data: existing, error: readError } = await supabase
+      .from('expenses')
+      .select('user_id')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (readError || !existing || existing.user_id !== user.id) {
+      return NextResponse.json(
+        { error: 'Gasto no encontrado o no tiene permiso.' },
+        { status: 404 }
+      );
+    }
+
     const success = await deleteExpense(id);
     if (!success) {
       return NextResponse.json(

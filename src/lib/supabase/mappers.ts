@@ -4,7 +4,6 @@ import type {
   ExpenseCategory,
   LineItem,
 } from '@/types/expense';
-import type { VendorMemoryEntry } from '@/lib/vendorMemoryStore';
 
 export interface ExpenseRow {
   id: string;
@@ -18,6 +17,7 @@ export interface ExpenseRow {
   receipt_image_path: string | null;
   raw_notes: string | null;
   created_at: string;
+  user_id: string; // uuid, references auth.users
 }
 
 export interface VendorMemoryRow {
@@ -27,6 +27,15 @@ export interface VendorMemoryRow {
   avg_amount: number | string | null;
   amount_history: unknown;
   updated_at: string | null;
+  user_id: string; // uuid, references auth.users
+}
+
+export interface VendorMemoryEntry {
+  typical_category: ExpenseCategory;
+  amount_history: number[];
+  average_amount: number;
+  last_seen: string;
+  user_id: string; // uuid, references auth.users
 }
 
 const DEFAULT_CONFIDENCE: ConfidenceScores = {
@@ -76,6 +85,9 @@ export function rowToExpense(
     raw_notes: row.raw_notes ?? null,
     image_thumbnail: imageThumbnail,
     created_at: row.created_at,
+    // user_id se incluye en el objeto Expense para que el frontend sepa quién lo creó
+    // (aunque la seguridad la aplica RLS en la base de datos)
+    user_id: row.user_id,
   };
 }
 
@@ -95,6 +107,7 @@ export function expenseToRow(
     receipt_image_path: receiptImagePath,
     raw_notes: expense.raw_notes,
     created_at: expense.created_at,
+    user_id: expense.user_id,
   };
 }
 
@@ -111,6 +124,7 @@ export function expenseUpdatesToRow(
   if ('line_items' in updates) row.items = updates.line_items;
   if ('confidence' in updates) row.confidence = updates.confidence;
   if ('raw_notes' in updates) row.raw_notes = updates.raw_notes;
+  if ('user_id' in updates) row.user_id = updates.user_id;
 
   return row;
 }
@@ -129,6 +143,8 @@ export function vendorRowToEntry(row: VendorMemoryRow): VendorMemoryEntry {
     last_seen: row.updated_at
       ? row.updated_at.slice(0, 10)
       : new Date().toISOString().slice(0, 10),
+    // user_id se conserva en el entry (aunque la seguridad la aplica RLS)
+    user_id: row.user_id,
   };
 }
 
@@ -143,5 +159,6 @@ export function vendorEntryToRow(
     avg_amount: entry.average_amount,
     amount_history: entry.amount_history,
     updated_at: entry.last_seen,
+    user_id: entry.user_id,
   };
 }

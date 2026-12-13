@@ -13,6 +13,7 @@ export interface VendorMemoryEntry {
   amount_history: number[];
   average_amount: number;
   last_seen: string;
+  user_id: string; // uuid, references auth.users
 }
 
 export type VendorMemoryStore = Record<string, VendorMemoryEntry>;
@@ -160,7 +161,8 @@ export async function checkVendorMemory(
 export async function recordVendorExpense(
   vendorName: string | null,
   amount: number | null,
-  category: ExpenseCategory
+  category: ExpenseCategory,
+  userId: string
 ): Promise<void> {
   if (!vendorName || !vendorName.trim()) return;
 
@@ -188,6 +190,7 @@ export async function recordVendorExpense(
       amount_history: [],
       average_amount: 0,
       last_seen: new Date().toISOString().split('T')[0],
+      user_id: userId,
     };
 
     const history = [...existing.amount_history];
@@ -212,6 +215,7 @@ export async function recordVendorExpense(
       amount_history: history,
       average_amount: avg,
       last_seen: new Date().toISOString().split('T')[0],
+      user_id: userId,
     };
 
     const { error } = await getSupabaseServerClient()

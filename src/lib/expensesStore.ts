@@ -191,6 +191,8 @@ export async function deleteExpense(id: string): Promise<boolean> {
   return true;
 }
 
+export { expenseToRow } from '@/lib/supabase/mappers';
+
 export async function clearExpenses(): Promise<void> {
   const client = getSupabaseServerClient();
 

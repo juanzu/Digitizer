@@ -38,6 +38,7 @@ export interface Expense {
   raw_notes: string | null;
   image_thumbnail: string | null; // base64 or path
   created_at: string;
+  user_id: string; // uuid, references auth.users (for RLS awareness)
 }
 
 export interface VendorMemoryInfo {
