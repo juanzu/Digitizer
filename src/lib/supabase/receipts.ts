@@ -1,4 +1,4 @@
-import { createSupabaseSessionClient } from '@/lib/supabase/server';
+import { createSupabaseServerClient } from '@/lib/supabase/server';
 
 export const RECEIPTS_BUCKET = 'receipts';
 
@@ -74,7 +74,8 @@ export async function uploadReceiptImage(dataUrl: string): Promise<string> {
   const month = String(now.getMonth() + 1).padStart(2, '0');
   const path = `recibos/${year}/${month}/${crypto.randomUUID()}.${extensionFor(contentType)}`;
 
-  const { error } = await createSupabaseSessionClient()
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase
     .storage.from(RECEIPTS_BUCKET)
     .upload(path, buffer, { contentType, upsert: false });
 
@@ -94,7 +95,8 @@ export async function createReceiptSignedUrl(
 ): Promise<string | null> {
   if (!path) return null;
 
-  const { data, error } = await createSupabaseSessionClient()
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
     .storage.from(RECEIPTS_BUCKET)
     .createSignedUrl(path, SIGNED_URL_TTL_SECONDS);
 
@@ -112,7 +114,8 @@ export async function createReceiptSignedUrls(
   const uniquePaths = [...new Set(paths.filter((path): path is string => Boolean(path)))];
   if (uniquePaths.length === 0) return new Map();
 
-  const { data, error } = await createSupabaseSessionClient()
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
     .storage.from(RECEIPTS_BUCKET)
     .createSignedUrls(uniquePaths, SIGNED_URL_TTL_SECONDS);
 
@@ -140,7 +143,8 @@ export async function deleteReceiptImages(
   const uniquePaths = [...new Set(paths.filter((path): path is string => Boolean(path)))];
   if (uniquePaths.length === 0) return;
 
-  const { error } = await createSupabaseSessionClient()
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase
     .storage.from(RECEIPTS_BUCKET)
     .remove(uniquePaths);
 

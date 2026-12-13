@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { ExpenseCategory, VendorMemoryInfo } from '@/types/expense';
-import { createSupabaseSessionClient } from '@/lib/supabase/server';
+import { createSupabaseServerClient } from '@/lib/supabase/server';
 
 export interface VendorMemoryEntry {
   typical_category: ExpenseCategory;
@@ -43,7 +43,7 @@ function levenshteinDistance(a: string, b: string): number {
  * RLS filtrará automáticamente por user_id = auth.uid().
  */
 export async function getVendorMemoryStore(): Promise<Record<string, VendorMemoryEntry>> {
-  const supabase = createSupabaseSessionClient();
+  const supabase = await createSupabaseServerClient();
   // Usamos un cast que incluye todas las columnas de la tabla vendor_memory
   const { data, error } = await supabase.from('vendor_memory')
     .select('user_id, vendor_name, typical_category, average_amount, amount_history, last_seen');
@@ -110,7 +110,8 @@ export async function saveVendorMemoryStore(
     };
   });
 
-  const { error } = await createSupabaseSessionClient()
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase
     .from('vendor_memory')
     .upsert(rows, { onConflict: 'user_id, vendor_name' });
 

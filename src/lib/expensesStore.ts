@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { Expense } from '@/types/expense';
-import { createSupabaseSessionClient } from '@/lib/supabase/server';
+import { createSupabaseServerClient } from '@/lib/supabase/server';
 import {
   ExpenseRow,
   expenseToRow,
@@ -38,7 +38,7 @@ async function resolveReceiptImagePath(
  * RLS (Row Level Security) filtrará automáticamente por user_id = auth.uid().
  */
 export async function getExpenses(): Promise<Expense[]> {
-  const supabase = createSupabaseSessionClient();
+  const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase.from('expenses').select('*').order('created_at', { ascending: false });
 
   if (error) {
@@ -74,7 +74,8 @@ export async function addExpense(expense: Expense, userId: string): Promise<Expe
     null
   );
 
-  const { data, error } = await createSupabaseSessionClient()
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
     .from('expenses')
     .insert({
       ...expenseToRow(expense, receiptImagePath),
@@ -104,7 +105,7 @@ export async function updateExpense(
   updates: Partial<Expense>,
   userId: string
 ): Promise<Expense | null> {
-  const supabase = createSupabaseSessionClient();
+  const supabase = await createSupabaseServerClient();
 
   // Primero verificamos que el gasto exista y pertenezca al usuario
   const { data: currentRow, error: readError } = await supabase
@@ -144,7 +145,7 @@ export async function updateExpense(
  * Verifica que el gasto pertenezca al usuario actual.
  */
 export async function deleteExpense(id: string, userId: string): Promise<boolean> {
-  const supabase = createSupabaseSessionClient();
+  const supabase = await createSupabaseServerClient();
 
   // Verificar propiedad antes de borrar
   const { data: currentRow, error: readError } = await supabase
@@ -179,7 +180,7 @@ export async function deleteExpense(id: string, userId: string): Promise<boolean
  * Usa RLS para borrar solo los suyo.
  */
 export async function clearExpenses(): Promise<void> {
-  const supabase = createSupabaseSessionClient();
+  const supabase = await createSupabaseServerClient();
 
   const { error } = await supabase.from('expenses').delete().not('id', 'is', null);
 

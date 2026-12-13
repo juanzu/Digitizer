@@ -1,31 +1,37 @@
 import 'server-only';
 
 import { createServerClient } from '@supabase/ssr';
-import { type NextRequest, type NextResponse } from 'next/server';
+import { cookies } from 'next/headers';
 
-// Create a Supabase client with session cookies for Server Components / Route Handlers.
-// This client uses cookies for session management and automatically includes
-// the auth state in the request context.
-export function createSupabaseSessionClient() {
-  const supabase = createServerClient(
+/**
+ * Crea un cliente Supabase ligado a la sesión del usuario en Server Components y Route Handlers.
+ * Usa cookies() de next/headers para leer y escribir cookies de sesión.
+ * Las cookies renovadas por getUser() se persisten automáticamente.
+ */
+export async function createSupabaseServerClient() {
+  const cookieStore = await cookies();
+
+  return createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
     {
       cookies: {
         async getAll() {
-          // En Next.js 16 / App Router, las cookies se leen del request
-          // object en el runtime de server. El runtime las inyecta automáticamente.
-          // Devolvemos un array vacío que el runtime reemplazará con las cookies reales.
-          return [] as any[];
+          return cookieStore.getAll().map((c) => ({ name: c.name, value: c.value }));
         },
-        async setAll() {
-          // No-op: Next.js maneja las respuestas HTTP.
+        setAll(cookiesToSet: any[]) {
+          try {
+            cookiesToSet.forEach(({ name, value, options }) => {
+              cookieStore.set(name, value, options);
+            });
+          } catch {
+            // The `setAll` method was called from a Server Component.
+            // This can be ignored if you have middleware refreshing sessions.
+          }
         },
       },
     }
   );
-
-  return supabase;
 }
 
 /**
@@ -34,14 +40,15 @@ export function createSupabaseSessionClient() {
  * Debe usarse con 'await' en Route Handlers y Server Components.
  */
 export async function getCurrentUser() {
-  const supabase = createSupabaseSessionClient();
-  const { data, error } = await supabase.auth.getSession();
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.auth.getUser();
 
-  if (error || !data.session) {
+  if (error || !data?.user) {
+    console.error('[getCurrentUser] Error al obtener usuario:', error?.message || 'sin error', error?.status ? `status: ${error.status}` : '');
     return { user: null };
   }
 
-  return { user: data.session.user };
+  return { user: data.user };
 }
 
 // Helper para Server Components

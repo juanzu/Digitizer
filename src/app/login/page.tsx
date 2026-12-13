@@ -2,19 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
-
-// Initialize Supabase client for client-side use
-// Usando las variables de entorno directamente
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://eugleestsywtdkgmutsn.supabase.co';
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_-kdKmfF07lqKQqWvfON8oQ_okkxRXtp';
-
-// Create Supabase client
-// Usando createClient de @supabase/supabase-js.
-// NOTA: Este cliente usa localStorage para la sesión por defecto.
-// La gestión de cookies y la sincronización con el middleware se maneja
-// a través del proxy en src/proxy.ts y el createServerClient del servidor.
-import { createClient } from '@supabase/supabase-js';
-const supabase = createClient(supabaseUrl, supabaseAnonKey);
+import { browserClient } from '@/lib/supabase/client';
 
 export default function LoginPage() {
   const [email, setEmail] = useState('');
@@ -24,14 +12,11 @@ export default function LoginPage() {
   const router = useRouter();
 
   useEffect(() => {
-    // Verificar si ya hay sesión al montar el componente
     const checkAuth = async () => {
-      const { data, error } = await supabase.auth.getSession();
+      const { data, error } = await browserClient.auth.getSession();
       if (error || !data?.session) {
-        // No hay sesión, permitir acceso a login
         return;
       }
-      // Ya hay usuario logueado, redirigir al home
       router.replace('/');
     };
 
@@ -44,15 +29,13 @@ export default function LoginPage() {
     setIsLoading(true);
 
     try {
-      const { error } = await supabase.auth.signInWithPassword({
+      const { error } = await browserClient.auth.signInWithPassword({
         email,
         password,
       });
 
       if (error) throw error;
 
-      // Redirigir al home después de iniciar sesión exitoso
-      // Usar window.location.assign para asegurar la redirección
       window.location.assign('/');
     } catch (err: any) {
       setError(

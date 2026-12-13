@@ -76,16 +76,21 @@ export async function POST(request: Request) {
     const { user } = await getCurrentUser();
 
     if (!user) {
+      console.error('[process-receipt] No autenticado');
       return NextResponse.json({ error: 'No autorizado. Por favor, inicia sesión.' }, { status: 401 });
     }
 
     const { image } = await request.json();
     if (!image || typeof image !== 'string') {
+      console.error('[process-receipt] No se recibió imagen o formato inválido');
       return NextResponse.json({ error: 'No se recibieron datos de la imagen' }, { status: 400 });
     }
 
+    console.log('[process-receipt] Imagen recibida, tamaño base64:', image.length, 'chars');
+
     // Base64 expands by ~33%; 15M chars covers the 10 MB client-side limit.
     if (image.length > 15 * 1024 * 1024) {
+      console.error('[process-receipt] Imagen excede el límite de 15MB en base64 (chars:', image.length, ')');
       return NextResponse.json(
         { error: 'La imagen supera el tamaño máximo permitido (10 MB)' },
         { status: 413 }
@@ -99,24 +104,23 @@ export async function POST(request: Request) {
     const anthropicKey = customKey || process.env.ANTHROPIC_API_KEY;
     const openaiKey = customKey || process.env.OPENAI_API_KEY;
 
-    // Usar la clave de Gemini (o la proporcionada via header)
-    const apiKey = geminiKey || anthropicKey || openaiKey;
+    const hasCustomKey = !!customKey;
+    const hasGemini = !!(geminiKey && !customKey);
+    const hasAnthropic = !!(anthropicKey && !customKey);
+    const hasOpenAI = !!(openaiKey && !customKey);
 
-    // Placeholder: en una implementación completa, se enviaría la imagen a la IA
-    // para OCR y procesamiento. Por ahora, devolvemos una respuesta vacía.
-    const response: ProcessedReceiptResponse = {
-      vendor: null,
-      date: null,
-      amount: null,
-      currency: undefined,
-      line_items: [],
-      category: 'inventory' as const,
-      raw_notes: null,
-      confidence: { vendor: 0, date: 0, amount: 0, category: 0 }
-    };
-    return NextResponse.json(response);
+    console.error('[process-receipt] SIN PROCESAMIENTO IMPLEMENTADO (placeholder): proveedor solicitado=', customProvider, 
+      ', clave personalizada=', hasCustomKey, ', GEMINI_API_KEY/GOOGLE_API_KEY=', hasGemini, 
+      ', ANTHROPIC_API_KEY=', hasAnthropic, ', OPENAI_API_KEY=', hasOpenAI, 
+      ', longitud base64=', image.length);
+
+    // No hay implementación de OCR/IA en el servidor actualmente
+    return NextResponse.json({
+      error: 'No se pudo procesar el recibo en el servidor: no hay OCR ni integración de IA configurada en esta ruta. Configura una clave de IA en el cliente o ingresa los datos manualmente.',
+      code: 'NO_PROCESSOR'
+    }, { status: 200 });
   } catch (error) {
-    console.error('Error al procesar recibo desde la API:', error);
-    return NextResponse.json({ error: 'Error interno al procesar recibo.' }, { status: 500 });
+    console.error('[process-receipt] Error interno al procesar recibo:', error);
+    return NextResponse.json({ error: 'Error interno al procesar el recibo.' }, { status: 500 });
   }
 }

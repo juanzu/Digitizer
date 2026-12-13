@@ -6,7 +6,9 @@ import ExpenseDetailsForm from '@/components/ExpenseDetailsForm';
 import AnalyticsPanel from '@/components/AnalyticsPanel';
 import ExpensesHistory from '@/components/ExpensesHistory';
 import ThemeToggle from '@/components/ThemeToggle';
+import LogoutButton from '@/components/LogoutButton';
 import { Expense, ProcessedReceiptResponse, ExpenseCategory, LineItem } from '@/types/expense';
+import { browserClient } from '@/lib/supabase/client';
 
 type ScanNotice = {
   type: 'success' | 'warning' | 'error';
@@ -31,6 +33,7 @@ export default function Home() {
   const [activeProvider, setActiveProvider] = useState<string>('OCR local de Tesseract');
   const [isLoadingHistory, setIsLoadingHistory] = useState(true);
   const [scanNotice, setScanNotice] = useState<ScanNotice | null>(null);
+  const [userEmail, setUserEmail] = useState<string | null>(null);
 
   // API Key Settings Modal
   const [showKeyModal, setShowKeyModal] = useState(false);
@@ -40,6 +43,14 @@ export default function Home() {
   // Fetch expenses history and check API key status on mount
   useEffect(() => {
     async function loadData() {
+      // Cargar usuario actual
+      try {
+        const { data } = await browserClient.auth.getUser();
+        setUserEmail(data.user?.email ?? null);
+      } catch (err) {
+        setUserEmail(null);
+      }
+
       // Load saved key from localStorage if present
       const savedKey = localStorage.getItem('digitizer_api_key');
       const savedProvider = localStorage.getItem('digitizer_api_provider') as 'gemini' | 'openai' | 'claude';
@@ -143,6 +154,7 @@ export default function Home() {
     }
 
     try {
+      console.log('[page] Enviando imagen a /api/process-receipt, tamaño base64:', base64Image.length, 'chars');
       const res = await fetch('/api/process-receipt', {
         method: 'POST',
         headers,
@@ -154,22 +166,24 @@ export default function Home() {
       }
 
       const parsedData = await res.json();
+      console.log('[page] Respuesta cruda de /api/process-receipt:', parsedData);
       
       if (parsedData.error) {
-        console.warn('AI Extraction error, falling back to manual entry:', parsedData.details);
+        console.warn('AI Extraction error:', parsedData.error, parsedData.code || '');
         setScanNotice({
           type: 'warning',
-          message:
-            'No pudimos leer todos los datos del recibo. Revisa la información y complétala manualmente si hace falta.',
+          message: parsedData.error || 'No pudimos leer el recibo. Ingresa los datos manualmente.',
         });
+        setScannedReceipt(null);
+        setUploadedImage(null);
       } else {
         setScanNotice({
           type: 'success',
           message: 'Recibo analizado correctamente. Revisa los datos y guarda el gasto.',
         });
+        console.log('[page] scannedReceipt seteado (final):', parsedData);
+        setScannedReceipt(parsedData);
       }
-      
-      setScannedReceipt(parsedData);
     } catch (error) {
       console.error('Error processing receipt:', error);
       setScanNotice({
@@ -329,6 +343,11 @@ export default function Home() {
           </div>
 
           <div className="flex items-center space-x-3">
+            {userEmail && (
+              <span className="hidden sm:inline text-xs text-zinc-500 dark:text-zinc-400 truncate max-w-[200px]" title={userEmail}>
+                {userEmail}
+              </span>
+            )}
             {/* Engine Status indicator & API Key Button */}
             <button
               onClick={() => setShowKeyModal(true)}
@@ -346,6 +365,8 @@ export default function Home() {
 
             {/* Theme Toggle */}
             <ThemeToggle />
+
+            {userEmail && <LogoutButton />}
 
             {/* Quick manual entry button */}
             {!scannedReceipt && (
