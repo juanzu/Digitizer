@@ -8,6 +8,19 @@ import ExpensesHistory from '@/components/ExpensesHistory';
 import ThemeToggle from '@/components/ThemeToggle';
 import { Expense, ProcessedReceiptResponse, ExpenseCategory, LineItem } from '@/types/expense';
 
+type ScanNotice = {
+  type: 'success' | 'warning' | 'error';
+  message: string;
+};
+
+const SCAN_NOTICE_STYLES: Record<ScanNotice['type'], string> = {
+  success:
+    'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
+  warning:
+    'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300',
+  error: 'border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300',
+};
+
 export default function Home() {
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -17,6 +30,7 @@ export default function Home() {
   const [isLiveApi, setIsLiveApi] = useState(false);
   const [activeProvider, setActiveProvider] = useState<string>('OCR local de Tesseract');
   const [isLoadingHistory, setIsLoadingHistory] = useState(true);
+  const [scanNotice, setScanNotice] = useState<ScanNotice | null>(null);
 
   // API Key Settings Modal
   const [showKeyModal, setShowKeyModal] = useState(false);
@@ -105,11 +119,16 @@ export default function Home() {
     setUploadedImage(base64Image);
     setIsImageExpanded(false);
     setScannedReceipt(null);
+    setScanNotice(null);
 
     if (sampleData) {
       setTimeout(() => {
         setScannedReceipt(sampleData);
         setIsProcessing(false);
+        setScanNotice({
+          type: 'success',
+          message: 'Recibo de muestra cargado. Revisa los datos y guárdalo cuando esté listo.',
+        });
       }, 400);
       return;
     }
@@ -138,11 +157,26 @@ export default function Home() {
       
       if (parsedData.error) {
         console.warn('AI Extraction error, falling back to manual entry:', parsedData.details);
+        setScanNotice({
+          type: 'warning',
+          message:
+            'No pudimos leer todos los datos del recibo. Revisa la información y complétala manualmente si hace falta.',
+        });
+      } else {
+        setScanNotice({
+          type: 'success',
+          message: 'Recibo analizado correctamente. Revisa los datos y guarda el gasto.',
+        });
       }
       
       setScannedReceipt(parsedData);
     } catch (error) {
       console.error('Error processing receipt:', error);
+      setScanNotice({
+        type: 'error',
+        message:
+          'No pudimos conectar con el servidor para leer el recibo. Completa los datos manualmente o vuelve a intentarlo.',
+      });
       // Fallback empty form on server/connection error
       setScannedReceipt({
         vendor: null,
@@ -184,6 +218,7 @@ export default function Home() {
         setScannedReceipt(null);
         setUploadedImage(null);
         setIsImageExpanded(false);
+        setScanNotice(null);
       } else {
         alert('No se pudo guardar el gasto');
       }
@@ -250,6 +285,7 @@ export default function Home() {
   // Manual entry
   const handleAddManually = () => {
     setUploadedImage(null);
+    setScanNotice(null);
     setScannedReceipt({
       vendor: '',
       date: new Date().toISOString().split('T')[0],
@@ -271,6 +307,7 @@ export default function Home() {
     setScannedReceipt(null);
     setUploadedImage(null);
     setIsImageExpanded(false);
+    setScanNotice(null);
   };
 
   return (
@@ -342,6 +379,25 @@ export default function Home() {
               </div>
             ) : (
               <div className="bg-white dark:bg-zinc-950 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-6 shadow-xs">
+                {scanNotice && (
+                  <div
+                    role={scanNotice.type === 'error' ? 'alert' : 'status'}
+                    className={`mb-4 flex items-start gap-2 rounded-xl border px-3 py-2.5 text-xs font-medium ${SCAN_NOTICE_STYLES[scanNotice.type]}`}
+                  >
+                    <span aria-hidden="true" className="mt-px shrink-0 font-bold">
+                      {scanNotice.type === 'success' ? '✓' : scanNotice.type === 'warning' ? '!' : '×'}
+                    </span>
+                    <p className="min-w-0 flex-1 leading-relaxed">{scanNotice.message}</p>
+                    <button
+                      type="button"
+                      onClick={() => setScanNotice(null)}
+                      aria-label="Cerrar aviso"
+                      className="shrink-0 cursor-pointer rounded-md px-1 text-sm leading-none opacity-70 transition-opacity hover:opacity-100"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                )}
                 {uploadedImage ? (
                   /* Split view for uploaded receipts: visual on left, editor on right */
                   <div className="grid grid-cols-1 md:grid-cols-5 gap-4 sm:gap-6">

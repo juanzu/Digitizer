@@ -355,8 +355,16 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const { image } = await request.json();
-    if (!image) {
+    if (!image || typeof image !== 'string') {
       return NextResponse.json({ error: 'No se recibieron datos de la imagen' }, { status: 400 });
+    }
+
+    // Base64 expands by ~33%; 15M chars covers the 10 MB client-side limit.
+    if (image.length > 15 * 1024 * 1024) {
+      return NextResponse.json(
+        { error: 'La imagen supera el tamaño máximo permitido (10 MB)' },
+        { status: 413 }
+      );
     }
 
     const customKey = request.headers.get('x-api-key')?.trim();
