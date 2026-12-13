@@ -1,16 +1,15 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
-import { getSupabaseServerClient } from '@/lib/supabase/server';
+import { getCurrentUser } from '@/lib/supabase/server';
 
 export async function middleware(request: NextRequest) {
   const pathName = request.nextUrl.pathname;
 
   // Solo proteger routes API que empiezan con /api/
   if (pathName.startsWith('/api/')) {
-    const supabase = getSupabaseServerClient();
-    const { data: { user }, error: userError } = await supabase.auth.getUser();
+    const { user, } = await getCurrentUser();
 
-    if (userError || !user) {
+    if (!user) {
       // Respuesta 401 JSON para cualquier llamado a API sin autenticar
       return NextResponse.json(
         { error: 'No autorizado. Por favor, inicia sesión.' },
@@ -27,8 +26,7 @@ export async function middleware(request: NextRequest) {
   // redirigir a login. Si ya está en login, dejarlo pasar.
   if (pathName === '/login') {
     // Si ya está logueado, redirigir a home
-    const supabase = getSupabaseServerClient();
-    const { data: { user} } = await supabase.auth.getUser();
+    const { user } = await getCurrentUser();
     if (user) {
       return NextResponse.redirect(new URL('/', request.url));
     }
@@ -37,8 +35,7 @@ export async function middleware(request: NextRequest) {
   }
 
   // Para otras rutas (/, /profile, etc.): si no hay sesión, ir a login
-  const supabase = getSupabaseServerClient();
-  const { data: { user} } = await supabase.auth.getUser();
+  const { user } = await getCurrentUser();
 
   if (!user) {
     // Agregar el URL original como query param para regresar después

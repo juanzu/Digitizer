@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { Expense } from '@/types/expense';
-import { getSupabaseServerClient } from '@/lib/supabase/server';
+import { createSupabaseSessionClient } from '@/lib/supabase/server';
 import {
   ExpenseRow,
   expenseToRow,
@@ -33,11 +33,13 @@ async function resolveReceiptImagePath(
   return currentPath;
 }
 
+/**
+ * Lee los gastos del usuario autenticado.
+ * RLS (Row Level Security) filtrará automáticamente por user_id = auth.uid().
+ */
 export async function getExpenses(): Promise<Expense[]> {
-  const { data, error } = await getSupabaseServerClient()
-    .from('expenses')
-    .select('*')
-    .order('created_at', { ascending: false });
+  const supabase = createSupabaseSessionClient();
+  const { data, error } = await supabase.from('expenses').select('*').order('created_at', { ascending: false });
 
   if (error) {
     console.error('Error al leer los gastos desde Supabase:', error);
@@ -58,16 +60,27 @@ export async function getExpenses(): Promise<Expense[]> {
   });
 }
 
-export async function addExpense(expense: Expense): Promise<Expense> {
+/**
+ * Guarda un nuevo gasto.
+ * - Asigna user_id = id del usuario autenticado (pasado por el API route).
+ * - Sube la imagen al bucket y guarda la ruta.
+ * - Devuelve el gasto creado con URL firmada.
+ *
+ * @param userId ID del usuario autenticado (debe venir del API route).
+ */
+export async function addExpense(expense: Expense, userId: string): Promise<Expense> {
   const receiptImagePath = await resolveReceiptImagePath(
     expense.image_thumbnail,
     null
   );
 
-  const { data, error } = await getSupabaseServerClient()
+  const { data, error } = await createSupabaseSessionClient()
     .from('expenses')
-    .insert(expenseToRow(expense, receiptImagePath))
-    .select('*')
+    .insert({
+      ...expenseToRow(expense, receiptImagePath),
+      user_id: userId,
+    })
+    .select()
     .single();
 
   if (error) {
@@ -82,108 +95,78 @@ export async function addExpense(expense: Expense): Promise<Expense> {
   return rowToExpense(data as ExpenseRow, imageThumbnail);
 }
 
+/**
+ * Actualiza un gasto existente.
+ * Verifica que el gasto pertenezca al usuario actual (mediante RLS y comprobación explícita).
+ */
 export async function updateExpense(
   id: string,
-  updates: Partial<Expense>
+  updates: Partial<Expense>,
+  userId: string
 ): Promise<Expense | null> {
-  const client = getSupabaseServerClient();
+  const supabase = createSupabaseSessionClient();
 
-  const { data: currentRow, error: readError } = await client
+  // Primero verificamos que el gasto exista y pertenezca al usuario
+  const { data: currentRow, error: readError } = await supabase
     .from('expenses')
-    .select('*')
+    .select('*, user_id')
     .eq('id', id)
     .maybeSingle();
 
-  if (readError) {
-    console.error('Error al leer el gasto antes de actualizarlo:', readError);
-    throw new Error('No se pudo actualizar el gasto.');
+  if (readError || !currentRow || currentRow.user_id !== userId) {
+    return null; // No autorizado o no encontrado
   }
-
-  if (!currentRow) return null;
-
-  const current = currentRow as ExpenseRow;
-  const existingExpense = rowToExpense(current, null);
-  const currentImagePath = current.receipt_image_path;
-
-  let newImagePath = currentImagePath;
-  let shouldDeleteOldImage = false;
-
-  if ('image_thumbnail' in updates) {
-    newImagePath = await resolveReceiptImagePath(
-      updates.image_thumbnail,
-      currentImagePath
-    );
-    shouldDeleteOldImage = newImagePath !== currentImagePath;
-  }
-
-  const updatedExpense: Expense = {
-    ...existingExpense,
-    ...updates,
-    id: existingExpense.id,
-    created_at: existingExpense.created_at,
-    // Reset confidence to 1.0 when a field is manually corrected/updated by the user
-    confidence: {
-      ...existingExpense.confidence,
-      ...(updates.vendor !== undefined ? { vendor: 1.0 } : {}),
-      ...(updates.date !== undefined ? { date: 1.0 } : {}),
-      ...(updates.amount !== undefined ? { amount: 1.0 } : {}),
-      ...(updates.category !== undefined ? { category: 1.0 } : {}),
-    },
-  };
 
   const patch = {
     ...expenseUpdatesToRow(updates),
-    confidence: updatedExpense.confidence,
-    receipt_image_path: newImagePath,
+    user_id: userId, // Asegurar que user_id no cambie
   };
 
-  const { data, error } = await client
+  const { data, error } = await supabase
     .from('expenses')
     .update(patch)
     .eq('id', id)
-    .select('*')
+    .select()
     .maybeSingle();
 
   if (error) {
     console.error('Error al actualizar el gasto en Supabase:', error);
-    if (newImagePath && newImagePath !== currentImagePath) {
-      await deleteReceiptImages([newImagePath]);
-    }
     throw new Error('No se pudo actualizar el gasto.');
   }
 
-  if (!data) {
-    if (newImagePath && newImagePath !== currentImagePath) {
-      await deleteReceiptImages([newImagePath]);
-    }
-    return null;
-  }
+  if (!data) return null;
 
-  if (shouldDeleteOldImage && currentImagePath) {
-    await deleteReceiptImages([currentImagePath]);
-  }
-
-  const imageThumbnail = await createReceiptSignedUrl(newImagePath);
-  return rowToExpense(data as ExpenseRow, imageThumbnail);
+  return rowToExpense(data as ExpenseRow, null);
 }
 
-export async function deleteExpense(id: string): Promise<boolean> {
-  const { data, error } = await getSupabaseServerClient()
+/**
+ * Elimina un gasto.
+ * Verifica que el gasto pertenezca al usuario actual.
+ */
+export async function deleteExpense(id: string, userId: string): Promise<boolean> {
+  const supabase = createSupabaseSessionClient();
+
+  // Verificar propiedad antes de borrar
+  const { data: currentRow, error: readError } = await supabase
     .from('expenses')
-    .delete()
+    .select('receipt_image_path, user_id')
     .eq('id', id)
-    .select('receipt_image_path')
     .maybeSingle();
+
+  if (readError || !currentRow || currentRow.user_id !== userId) {
+    return false; // No autorizado o no encontrado
+  }
+
+  const receiptImagePath = currentRow.receipt_image_path;
+
+  const { error } = await supabase.from('expenses').delete().eq('id', id);
 
   if (error) {
     console.error('Error al eliminar el gasto desde Supabase:', error);
-    throw new Error('No se pudo eliminar el gasto.');
+    return false;
   }
 
-  if (!data) return false;
-
-  const receiptImagePath = (data as { receipt_image_path: string | null })
-    .receipt_image_path;
+  // Borrar imagen del bucket best-effort
   if (receiptImagePath) {
     await deleteReceiptImages([receiptImagePath]);
   }
@@ -191,31 +174,19 @@ export async function deleteExpense(id: string): Promise<boolean> {
   return true;
 }
 
-export { expenseToRow } from '@/lib/supabase/mappers';
-
+/**
+ * Borra todos los gastos del usuario actual.
+ * Usa RLS para borrar solo los suyo.
+ */
 export async function clearExpenses(): Promise<void> {
-  const client = getSupabaseServerClient();
+  const supabase = createSupabaseSessionClient();
 
-  const { data, error: readError } = await client
-    .from('expenses')
-    .select('receipt_image_path');
-
-  if (readError) {
-    console.error('Error al leer las imágenes de los gastos:', readError);
-    throw new Error('No se pudieron borrar los gastos.');
-  }
-
-  const { error } = await client
-    .from('expenses')
-    .delete()
-    .not('id', 'is', null);
+  const { error } = await supabase.from('expenses').delete().not('id', 'is', null);
 
   if (error) {
     console.error('Error al borrar los gastos desde Supabase:', error);
     throw new Error('No se pudieron borrar los gastos.');
   }
-
-  const paths = ((data ?? []) as Array<{ receipt_image_path: string | null }>)
-    .map((row) => row.receipt_image_path);
-  await deleteReceiptImages(paths);
 }
+
+export { expenseToRow } from '@/lib/supabase/mappers';

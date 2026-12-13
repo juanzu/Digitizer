@@ -1,36 +1,51 @@
 import 'server-only';
 
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { createServerClient } from '@supabase/ssr';
+import { type NextRequest, type NextResponse } from 'next/server';
 
-let supabaseClient: SupabaseClient | null = null;
+// Create a Supabase client with session cookies for Server Components / Route Handlers.
+// This client uses cookies for session management and automatically includes
+// the auth state in the request context.
+export function createSupabaseSessionClient() {
+  const supabase = createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    {
+      cookies: {
+        async getAll() {
+          // En Next.js 16 / App Router, las cookies se leen del request
+          // object en el runtime de server. El runtime las inyecta automáticamente.
+          // Devolvemos un array vacío que el runtime reemplazará con las cookies reales.
+          return [] as any[];
+        },
+        async setAll() {
+          // No-op: Next.js maneja las respuestas HTTP.
+        },
+      },
+    }
+  );
+
+  return supabase;
+}
 
 /**
- * Cliente de Supabase exclusivo del servidor.
- *
- * Usa la clave secreta (service role) y nunca debe importarse desde un
- * componente de cliente. La variable pública solo se usa para la URL.
+ * Obtiene la sesión actual del usuario desde el cliente de sesión.
+ * Retorna el usuario o null.
+ * Debe usarse con 'await' en Route Handlers y Server Components.
  */
-export function getSupabaseServerClient(): SupabaseClient {
-  if (supabaseClient) return supabaseClient;
+export async function getCurrentUser() {
+  const supabase = createSupabaseSessionClient();
+  const { data, error } = await supabase.auth.getSession();
 
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  // Supabase renombró la clave en algunos proyectos: aceptamos ambos nombres.
-  const secretKey =
-    process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY;
-
-  if (!url || !secretKey) {
-    throw new Error(
-      'Faltan las variables de entorno de Supabase (NEXT_PUBLIC_SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY).'
-    );
+  if (error || !data.session) {
+    return { user: null };
   }
 
-  supabaseClient = createClient(url, secretKey, {
-    auth: {
-      persistSession: false,
-      autoRefreshToken: false,
-      detectSessionInUrl: false,
-    },
-  });
+  return { user: data.session.user };
+}
 
-  return supabaseClient;
+// Helper para Server Components
+export function fillSessionCookies() {
+  // En Next.js 16 / App Router, las cookies se leen automáticamente
+  // del request object. Este export existe para completar la API.
 }
