@@ -1,7 +1,12 @@
 import { NextResponse } from 'next/server';
-import { getExpenses, addExpense } from '@/lib/expensesStore';
+import { getExpenses, addExpense, clearExpenses } from '@/lib/expensesStore';
 import { recordVendorExpense } from '@/lib/vendorMemoryStore';
 import { Expense } from '@/types/expense';
+import {
+  apiErrorResponse,
+  parseJsonObject,
+  type ExpensePayload,
+} from '@/lib/supabase/http';
 
 export async function GET() {
   try {
@@ -9,20 +14,27 @@ export async function GET() {
     return NextResponse.json(expenses);
   } catch (error) {
     console.error('Error al obtener gastos desde la API:', error);
-    return NextResponse.json({ error: 'No se pudieron obtener los gastos' }, { status: 500 });
+    return apiErrorResponse(error, 'No se pudieron obtener los gastos.');
   }
 }
 
 export async function POST(request: Request) {
+  const body = await parseJsonObject<ExpensePayload>(request);
+  if (!body) {
+    return NextResponse.json(
+      { error: 'Los datos del gasto no son válidos.' },
+      { status: 400 }
+    );
+  }
+
   try {
-    const body = await request.json();
-    
     // Build a standard Expense structure
     const newExpense: Expense = {
       id: body.id || crypto.randomUUID(),
       vendor: body.vendor !== undefined ? body.vendor : null,
       date: body.date !== undefined ? body.date : null,
       amount: body.amount !== undefined ? body.amount : null,
+      currency: body.currency,
       category: body.category || 'misc',
       line_items: body.line_items || [],
       confidence: body.confidence || {
@@ -36,28 +48,30 @@ export async function POST(request: Request) {
       created_at: new Date().toISOString(),
     };
 
-    await addExpense(newExpense);
-    
-    // Update vendor memory
+    const savedExpense = await addExpense(newExpense);
+
+    // Update vendor memory without blocking expense creation if it fails.
     if (newExpense.vendor) {
-      await recordVendorExpense(newExpense.vendor, newExpense.amount, newExpense.category);
+      await recordVendorExpense(
+        newExpense.vendor,
+        newExpense.amount,
+        newExpense.category
+      );
     }
 
-    return NextResponse.json(newExpense);
+    return NextResponse.json(savedExpense);
   } catch (error) {
     console.error('Error al crear el gasto desde la API:', error);
-    return NextResponse.json({ error: 'No se pudo crear el gasto' }, { status: 500 });
+    return apiErrorResponse(error, 'No se pudo crear el gasto.');
   }
 }
 
 export async function DELETE() {
   try {
-    const { clearExpenses } = await import('@/lib/expensesStore');
     await clearExpenses();
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error('Error al borrar los gastos desde la API:', error);
-    return NextResponse.json({ error: 'No se pudieron borrar los gastos' }, { status: 500 });
+    return apiErrorResponse(error, 'No se pudieron borrar los gastos.');
   }
 }
-
