@@ -7,8 +7,10 @@ import AnalyticsPanel from '@/components/AnalyticsPanel';
 import ExpensesHistory from '@/components/ExpensesHistory';
 import ThemeToggle from '@/components/ThemeToggle';
 import LogoutButton from '@/components/LogoutButton';
+import SuccessDialog from '@/components/SuccessDialog';
 import { Expense, ProcessedReceiptResponse, ExpenseCategory, LineItem } from '@/types/expense';
 import { browserClient } from '@/lib/supabase/client';
+import { formatCurrency } from '@/lib/textos';
 
 type ScanNotice = {
   type: 'success' | 'warning' | 'error';
@@ -34,6 +36,13 @@ export default function Home() {
   const [isLoadingHistory, setIsLoadingHistory] = useState(true);
   const [scanNotice, setScanNotice] = useState<ScanNotice | null>(null);
   const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [isSavingExpense, setIsSavingExpense] = useState(false);
+  const [successDialog, setSuccessDialog] = useState<{
+    open: boolean;
+    vendor: string;
+    amount: number | null;
+    currency: string;
+  }>({ open: false, vendor: '', amount: null, currency: 'COP' });
 
   // API Key Settings Modal
   const [showKeyModal, setShowKeyModal] = useState(false);
@@ -154,7 +163,6 @@ export default function Home() {
     }
 
     try {
-      console.log('[page] Enviando imagen a /api/process-receipt, tamaño base64:', base64Image.length, 'chars');
       const res = await fetch('/api/process-receipt', {
         method: 'POST',
         headers,
@@ -166,10 +174,8 @@ export default function Home() {
       }
 
       const parsedData = await res.json();
-      console.log('[page] Respuesta cruda de /api/process-receipt:', parsedData);
       
       if (parsedData.error) {
-        console.warn('AI Extraction error:', parsedData.error, parsedData.code || '');
         setScanNotice({
           type: 'warning',
           message: parsedData.error || 'No pudimos leer el recibo. Ingresa los datos manualmente.',
@@ -181,7 +187,6 @@ export default function Home() {
           type: 'success',
           message: 'Recibo analizado correctamente. Revisa los datos y guarda el gasto.',
         });
-        console.log('[page] scannedReceipt seteado (final):', parsedData);
         setScannedReceipt(parsedData);
       }
     } catch (error) {
@@ -191,7 +196,6 @@ export default function Home() {
         message:
           'No pudimos conectar con el servidor para leer el recibo. Completa los datos manualmente o vuelve a intentarlo.',
       });
-      // Fallback empty form on server/connection error
       setScannedReceipt({
         vendor: null,
         date: null,
@@ -216,6 +220,7 @@ export default function Home() {
     line_items: LineItem[];
     raw_notes: string | null;
   }) => {
+    setIsSavingExpense(true);
     try {
       const res = await fetch('/api/expenses', {
         method: 'POST',
@@ -229,16 +234,31 @@ export default function Home() {
       if (res.ok) {
         const savedExpense = await res.json();
         setExpenses((prev) => [savedExpense, ...prev]);
-        setScannedReceipt(null);
-        setUploadedImage(null);
-        setIsImageExpanded(false);
         setScanNotice(null);
+        setSuccessDialog({
+          open: true,
+          vendor: savedExpense.vendor || finalData.vendor || 'Sin proveedor',
+          amount: savedExpense.amount ?? finalData.amount ?? null,
+          currency: savedExpense.currency || finalData.currency || 'COP',
+        });
       } else {
-        alert('No se pudo guardar el gasto');
+        let message = 'No se pudo guardar el gasto. Inténtalo de nuevo.';
+        try {
+          const data = await res.json();
+          if (data?.error && typeof data.error === 'string') message = data.error;
+        } catch {
+          // ignore parse errors
+        }
+        setScanNotice({ type: 'error', message });
       }
     } catch (err) {
       console.error('Error saving expense:', err);
-      alert('Error al guardar el gasto');
+      setScanNotice({
+        type: 'error',
+        message: 'No se pudo guardar el gasto. Revisa tu conexión e inténtalo de nuevo.',
+      });
+    } finally {
+      setIsSavingExpense(false);
     }
   };
 
@@ -318,6 +338,14 @@ export default function Home() {
 
   // Discard current scan
   const handleDiscard = () => {
+    setScannedReceipt(null);
+    setUploadedImage(null);
+    setIsImageExpanded(false);
+    setScanNotice(null);
+  };
+
+  const handleCloseSuccessDialog = () => {
+    setSuccessDialog((s) => ({ ...s, open: false }));
     setScannedReceipt(null);
     setUploadedImage(null);
     setIsImageExpanded(false);
@@ -448,6 +476,7 @@ export default function Home() {
                         initialData={scannedReceipt}
                         onSave={handleSaveExpense}
                         onDiscard={handleDiscard}
+                        isSaving={isSavingExpense}
                       />
                     </div>
                   </div>
@@ -457,6 +486,7 @@ export default function Home() {
                     initialData={scannedReceipt}
                     onSave={handleSaveExpense}
                     onDiscard={handleDiscard}
+                    isSaving={isSavingExpense}
                   />
                 )}
               </div>
@@ -597,6 +627,14 @@ export default function Home() {
           </div>
         </div>
       )}
+
+      <SuccessDialog
+        open={successDialog.open}
+        title="Gasto registrado con éxito"
+        description={`Proveedor: ${successDialog.vendor}. Monto: ${formatCurrency(successDialog.amount ?? 0, successDialog.currency || 'COP')}.`}
+        confirmLabel="Aceptar"
+        onConfirm={handleCloseSuccessDialog}
+      />
 
       <footer className="mt-auto border-t border-zinc-200 dark:border-zinc-800 py-4 sm:py-6 bg-white dark:bg-black text-center text-[11px] sm:text-xs text-zinc-500 px-3">
         <p>© 2026 Digitizer. Hecho para pequeños comerciantes.</p>

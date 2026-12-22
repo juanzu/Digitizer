@@ -18,9 +18,15 @@ interface ExpenseDetailsFormProps {
     raw_notes: string | null;
   }) => void;
   onDiscard: () => void;
+  isSaving?: boolean;
 }
 
-export default function ExpenseDetailsForm({ initialData, onSave, onDiscard }: ExpenseDetailsFormProps) {
+export default function ExpenseDetailsForm({
+  initialData,
+  onSave,
+  onDiscard,
+  isSaving = false,
+}: ExpenseDetailsFormProps) {
   const [vendor, setVendor] = useState(initialData.vendor || '');
   const [date, setDate] = useState(initialData.date || '');
   const [currency, setCurrency] = useState(initialData.currency || DEFAULT_CURRENCY);
@@ -567,18 +573,22 @@ export default function ExpenseDetailsForm({ initialData, onSave, onDiscard }: E
           <button
             type="button"
             onClick={onDiscard}
-            className="px-4 py-2 text-sm font-semibold rounded-xl border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-900 transition-colors text-zinc-700 dark:text-zinc-300 cursor-pointer"
+            disabled={isSaving}
+            className="px-4 py-2 text-sm font-semibold rounded-xl border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-900 transition-colors text-zinc-700 dark:text-zinc-300 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
           >
             Descartar
           </button>
           <button
             type="submit"
-            className="px-5 py-2 text-sm font-semibold rounded-xl bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 text-white shadow-sm hover:shadow-md transition-all cursor-pointer flex items-center space-x-1.5"
+            disabled={isSaving}
+            className="px-5 py-2 text-sm font-semibold rounded-xl bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 text-white shadow-sm hover:shadow-md transition-all cursor-pointer flex items-center space-x-1.5 disabled:opacity-70 disabled:cursor-not-allowed"
           >
-            <span>Guardar gasto</span>
-            <span className="text-xs bg-indigo-700 dark:bg-indigo-700 px-2 py-0.5 rounded-md">
-              {formatCurrency(typeof amount === 'number' ? amount : 0, currency)}
-            </span>
+            <span>{isSaving ? 'Guardando...' : 'Guardar gasto'}</span>
+            {!isSaving && (
+              <span className="text-xs bg-indigo-700 dark:bg-indigo-700 px-2 py-0.5 rounded-md">
+                {formatCurrency(typeof amount === 'number' ? amount : 0, currency)}
+              </span>
+            )}
           </button>
         </div>
       </div>

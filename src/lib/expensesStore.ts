@@ -18,10 +18,11 @@ import {
 
 async function resolveReceiptImagePath(
   image: string | null | undefined,
-  currentPath: string | null
+  currentPath: string | null,
+  userId: string
 ): Promise<string | null> {
   if (typeof image === 'string' && isReceiptImageData(image)) {
-    return uploadReceiptImage(image);
+    return uploadReceiptImage(image, userId);
   }
 
   if (image === null) return null;
@@ -71,7 +72,8 @@ export async function getExpenses(): Promise<Expense[]> {
 export async function addExpense(expense: Expense, userId: string): Promise<Expense> {
   const receiptImagePath = await resolveReceiptImagePath(
     expense.image_thumbnail,
-    null
+    null,
+    userId
   );
 
   const supabase = await createSupabaseServerClient();
@@ -85,7 +87,13 @@ export async function addExpense(expense: Expense, userId: string): Promise<Expe
     .single();
 
   if (error) {
-    console.error('Error al insertar el gasto en Supabase:', error);
+    const err = error as { code?: string; message?: string; details?: string; hint?: string };
+    console.error('Error al insertar el gasto en Supabase:', {
+      code: err.code,
+      message: err.message,
+      details: err.details,
+      hint: err.hint,
+    });
     if (receiptImagePath) {
       await deleteReceiptImages([receiptImagePath]);
     }

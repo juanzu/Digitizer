@@ -78,8 +78,18 @@ export async function POST(request: Request) {
     }
 
     return NextResponse.json(savedExpense);
-  } catch (error) {
-    console.error('Error al crear el gasto desde la API:', error);
+  } catch (error: unknown) {
+    const supa = error as { code?: string; message?: string; details?: string; hint?: string } | null;
+    if (supa && (supa.code || supa.message)) {
+      console.error('Error al crear el gasto (Supabase):', {
+        code: supa.code,
+        message: supa.message,
+        details: supa.details,
+        hint: supa.hint,
+      });
+    } else {
+      console.error('Error al crear el gasto desde la API:', error);
+    }
     return apiErrorResponse(error, 'No se pudo crear el gasto.');
   }
 }

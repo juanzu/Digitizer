@@ -1,7 +1,26 @@
 import 'server-only';
 
 import { createServerClient } from '@supabase/ssr';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
+
+let adminClient: SupabaseClient | null = null;
+
+export function getSupabaseAdminClient(): SupabaseClient {
+  if (adminClient) return adminClient;
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const secretKey =
+    process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY;
+  if (!url || !secretKey) {
+    throw new Error(
+      'Faltan variables de entorno de Supabase para el cliente admin (URL o SERVICE_ROLE_KEY).'
+    );
+  }
+  adminClient = createClient(url, secretKey, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+  return adminClient;
+}
 
 /**
  * Crea un cliente Supabase ligado a la sesión del usuario en Server Components y Route Handlers.

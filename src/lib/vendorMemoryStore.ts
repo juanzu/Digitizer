@@ -7,16 +7,16 @@ export interface VendorMemoryEntry {
   typical_category: ExpenseCategory;
   amount_history: number[];
   average_amount: number;
-  last_seen: string;
+  last_seen: string; // nombre interno de la app; en la BD se guarda como updated_at
   user_id: string; // uuid, references auth.users
 }
 
-// Funciones auxiliares definidas en este archivo para evitar imports circulares
-
+/** Función auxiliar para normalizar el nombre del proveedor */
 function normalizeVendorName(vendorName: string): string {
   return vendorName.trim().toLowerCase();
 }
 
+/** Función auxiliar para calcular distancia de Levenshtein */
 function levenshteinDistance(a: string, b: string): number {
   const matrix: number[] = [];
 
@@ -40,13 +40,15 @@ function levenshteinDistance(a: string, b: string): number {
 
 /**
  * Lee la memoria de proveedores del usuario autenticado.
- * RLS filtrará automáticamente por user_id = auth.uid().
+ * RLS filtrar automáticamente por user_id = auth.uid().
+ * Usa lista explícita de columnas reales; NO select('*').
  */
 export async function getVendorMemoryStore(): Promise<Record<string, VendorMemoryEntry>> {
   const supabase = await createSupabaseServerClient();
-  // Usamos un cast que incluye todas las columnas de la tabla vendor_memory
+  // Columnas reales de vendor_memory: user_id, vendor_name, typical_category, avg_amount, amount_history, updated_at
+  // Seleccionamos solo las columnas que existen; evitamos select('*')
   const { data, error } = await supabase.from('vendor_memory')
-    .select('user_id, vendor_name, typical_category, average_amount, amount_history, last_seen');
+    .select('user_id, vendor_name, typical_category, avg_amount, amount_history, updated_at');
 
   if (error) {
     console.error('Error al leer la memoria de proveedores desde Supabase:', error);
@@ -58,18 +60,19 @@ export async function getVendorMemoryStore(): Promise<Record<string, VendorMemor
     user_id: string;
     vendor_name: string;
     typical_category: string | null;
-    average_amount: number | string | null;
+    avg_amount: number | string | null;
     amount_history: unknown;
-    last_seen: string | null;
+    updated_at: string | null;
   }[]) {
     if (row.user_id && row.vendor_name) {
       // Almacenar usando user_id + vendor_name como clave composta
+      // La columna real es updated_at; la app lo mapea a last_seen
       const key = `${row.user_id}:${row.vendor_name}`;
       store[key] = {
         typical_category: (row.typical_category || 'misc') as ExpenseCategory,
         amount_history: Array.isArray(row.amount_history) ? row.amount_history : [],
-        average_amount: Number(row.average_amount) || 0,
-        last_seen: row.last_seen || new Date().toISOString().slice(0, 10),
+        average_amount: Number(row.avg_amount) || 0,
+        last_seen: row.updated_at || new Date().toISOString().slice(0, 10),
         user_id: row.user_id,
       };
     }
@@ -81,6 +84,7 @@ export async function getVendorMemoryStore(): Promise<Record<string, VendorMemor
 /**
  * Guarda el historial de un proveedor para el usuario actual.
  * Si el proveedor ya existe (matching fuzzy), actualiza; si no, crea nuevo.
+ * Realiza upsert con onConflict: 'user_id, vendor_name'.
  *
  * @param userId ID del usuario autenticado.
  */
@@ -89,6 +93,7 @@ export async function saveVendorMemoryStore(
   userId: string
 ): Promise<void> {
   // Convertir el store client-side a filas para upsert
+  // Mapeo: last_seen (app) -> updated_at (columna real); avg_amount, visit_count, amount_history, vendor_name, user_id ya coinciden
   const rows = Object.entries(store).map(([fullKey, entry]) => {
     const [uid, vendorName] = fullKey.split(':');
     return {
@@ -98,7 +103,7 @@ export async function saveVendorMemoryStore(
       visit_count: entry.amount_history.length,
       avg_amount: entry.average_amount,
       amount_history: entry.amount_history,
-      last_seen: entry.last_seen,
+      updated_at: entry.last_seen, // columna real del esquema vendor_memory
     } as {
       user_id: string;
       vendor_name: string;
@@ -106,14 +111,14 @@ export async function saveVendorMemoryStore(
       visit_count: number;
       avg_amount: number | string | null;
       amount_history: number[];
-      last_seen: string | null;
+      updated_at: string | null;
     };
   });
 
   const supabase = await createSupabaseServerClient();
   const { error } = await supabase
     .from('vendor_memory')
-    .upsert(rows, { onConflict: 'user_id, vendor_name' });
+    .upsert(rows, { onConflict: 'user_id,vendor_name' });
 
   if (error) {
     console.error('Error al guardar la memoria de proveedores en Supabase:', error);
@@ -172,7 +177,7 @@ export async function checkVendorMemory(
 
     let anomalyWarning: string | undefined = undefined;
     if (isHighAnomaly) {
-      anomalyWarning = `Este monto es notablemente más alto que tu gasto habitual aquí (${matchedEntry.average_amount.toFixed(
+      anomalyWarning = `Este monto es notablemente más alto que tu gasto habitual (${matchedEntry.average_amount.toFixed(
         2
       )}). Confirma que el monto sea correcto.`;
     }
@@ -195,6 +200,8 @@ export async function checkVendorMemory(
 
 /**
  * Registra un nuevo gasto para un proveedor en la memoria.
+ * Tolerante a fallos: si falla, no tumba la creación del gasto.
+ * Loguea detalles del error original de Supabase (code, message, details, hint) en el servidor.
  *
  * @param userId ID del usuario autenticado.
  */
@@ -264,11 +271,20 @@ export async function recordVendorExpense(
     // Actualizar en store client-side
     store[targetKey] = entry;
 
-    // Persistir en Supabase
+    // Persistir en Supabase (upsert con onConflict)
     // La función lanza error si falla, el try/catch externo lo maneja
     await saveVendorMemoryStore(store, userId);
-  } catch (error) {
-    // Registrar el proveedor es un extra: no debe tumbar la creación del gasto.
-    console.error('No se pudo registrar la memoria del proveedor:', error);
+  } catch (error: unknown) {
+    const supa = error as { code?: string; message?: string; details?: string; hint?: string } | null;
+    if (supa && (supa.code || supa.message)) {
+      console.error('No se pudo registrar la memoria del proveedor (Supabase):', {
+        code: supa.code,
+        message: supa.message,
+        details: supa.details,
+        hint: supa.hint,
+      });
+    } else {
+      console.error('No se pudo registrar la memoria del proveedor:', error);
+    }
   }
 }

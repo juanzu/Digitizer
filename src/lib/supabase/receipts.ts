@@ -1,4 +1,4 @@
-import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { getSupabaseAdminClient } from '@/lib/supabase/server';
 
 export const RECEIPTS_BUCKET = 'receipts';
 
@@ -17,7 +17,7 @@ export class ReceiptImageError extends Error {
 }
 
 export function isReceiptImageData(value: unknown): boolean {
-  return typeof value === 'string' && /^data:image\/[^;]+;base64,/i.test(value);
+  return typeof value === 'string' && /^data:(?:image\/[^;]+|application\/pdf);base64,/i.test(value);
 }
 
 function extensionFor(contentType: string): string {
@@ -30,6 +30,7 @@ function extensionFor(contentType: string): string {
     'image/heic': 'heic',
     'image/heif': 'heif',
     'image/avif': 'avif',
+    'application/pdf': 'pdf',
   };
 
   const normalized = contentType.toLowerCase();
@@ -40,50 +41,51 @@ function extensionFor(contentType: string): string {
 }
 
 /**
- * Sube una imagen en formato data URL al bucket privado y devuelve la ruta
+ * Sube un archivo (imagen o PDF) en data URL al bucket privado y devuelve la ruta
  * que debe guardarse en `expenses.receipt_image_path`.
  */
-export async function uploadReceiptImage(dataUrl: string): Promise<string> {
-  const match = /^data:(image\/[^;]+);base64,([\s\S]+)$/i.exec(dataUrl);
+export async function uploadReceiptImage(dataUrl: string, userId: string): Promise<string> {
+  const match = /^data:((?:image\/[^;]+)|application\/pdf);base64,([\s\S]+)$/i.exec(dataUrl);
   if (!match) {
     throw new ReceiptImageError(
       'invalid',
-      'La imagen del recibo no tiene un formato válido.'
+      'El archivo del recibo debe ser una imagen o un PDF en formato válido.'
     );
   }
 
-  const contentType = match[1];
+  const contentType = match[1].toLowerCase();
   const buffer = Buffer.from(match[2], 'base64');
 
   if (buffer.length === 0) {
     throw new ReceiptImageError(
       'invalid',
-      'La imagen del recibo está vacía o no se pudo leer.'
+      'El archivo del recibo está vacío o no se pudo leer.'
     );
   }
 
   if (buffer.length > MAX_RECEIPT_BYTES) {
     throw new ReceiptImageError(
       'too_large',
-      'La imagen del recibo supera el tamaño máximo permitido (10 MB).'
+      'El archivo del recibo supera el tamaño máximo permitido (10 MB).'
     );
   }
 
   const now = new Date();
   const year = now.getFullYear();
   const month = String(now.getMonth() + 1).padStart(2, '0');
-  const path = `recibos/${year}/${month}/${crypto.randomUUID()}.${extensionFor(contentType)}`;
+  const safeUserId = userId.replace(/[^a-zA-Z0-9-]/g, '');
+  const path = `recibos/${safeUserId}/${year}/${month}/${crypto.randomUUID()}.${extensionFor(contentType)}`;
 
-  const supabase = await createSupabaseServerClient();
+  const supabase = getSupabaseAdminClient();
   const { error } = await supabase
     .storage.from(RECEIPTS_BUCKET)
     .upload(path, buffer, { contentType, upsert: false });
 
   if (error) {
-    console.error('Error al subir la imagen del recibo a Supabase Storage:', error);
+    console.error('Error al subir el archivo del recibo a Supabase Storage:', error);
     throw new ReceiptImageError(
       'upload_failed',
-      'No se pudo subir la imagen del recibo.'
+      'No se pudo subir el archivo del recibo.'
     );
   }
 
@@ -95,7 +97,7 @@ export async function createReceiptSignedUrl(
 ): Promise<string | null> {
   if (!path) return null;
 
-  const supabase = await createSupabaseServerClient();
+  const supabase = getSupabaseAdminClient();
   const { data, error } = await supabase
     .storage.from(RECEIPTS_BUCKET)
     .createSignedUrl(path, SIGNED_URL_TTL_SECONDS);
@@ -114,7 +116,7 @@ export async function createReceiptSignedUrls(
   const uniquePaths = [...new Set(paths.filter((path): path is string => Boolean(path)))];
   if (uniquePaths.length === 0) return new Map();
 
-  const supabase = await createSupabaseServerClient();
+  const supabase = getSupabaseAdminClient();
   const { data, error } = await supabase
     .storage.from(RECEIPTS_BUCKET)
     .createSignedUrls(uniquePaths, SIGNED_URL_TTL_SECONDS);
@@ -143,7 +145,7 @@ export async function deleteReceiptImages(
   const uniquePaths = [...new Set(paths.filter((path): path is string => Boolean(path)))];
   if (uniquePaths.length === 0) return;
 
-  const supabase = await createSupabaseServerClient();
+  const supabase = getSupabaseAdminClient();
   const { error } = await supabase
     .storage.from(RECEIPTS_BUCKET)
     .remove(uniquePaths);
