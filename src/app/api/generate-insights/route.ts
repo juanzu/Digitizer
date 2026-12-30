@@ -1,14 +1,17 @@
 import { NextResponse } from 'next/server';
 import { getExpenses } from '@/lib/expensesStore';
+import { getCategories, ensureDefaultCategories } from '@/lib/categoriesStore';
+import { getCurrentUser } from '@/lib/supabase/server';
 import { Expense } from '@/types/expense';
-import { DEFAULT_CURRENCY, categoryLabel, formatCurrency } from '@/lib/textos';
+import { DEFAULT_CURRENCY, formatCurrency } from '@/lib/textos';
 
 export interface InsightItem {
   observation: string;
   category_tag: string;
 }
 
-function generateOfflineInsights(expenses: Expense[]): InsightItem[] {
+function generateOfflineInsights(expenses: Expense[], categoryNames: Record<string, string>): InsightItem[] {
+  const label = (slug: string) => categoryNames[slug] || slug || 'Otros gastos';
   const insights: InsightItem[] = [];
 
   // Group by category
@@ -55,7 +58,7 @@ function generateOfflineInsights(expenses: Expense[]): InsightItem[] {
       .filter(([_, data]) => data.category === topCat)
       .sort((a, b) => b[1].total - a[1].total)[0];
 
-    let obs = `${categoryLabel(topCat)} representa el ${percentage}% del gasto total.`;
+    let obs = `${label(topCat)} representa el ${percentage}% del gasto total.`;
     if (topVendorForCat) {
       obs += ` La causa principal son las transacciones repetidas con "${topVendorForCat[0]}" (${topVendorForCat[1].count} recibos por un total de ${formatCurrency(topVendorForCat[1].total, DEFAULT_CURRENCY)}).`;
     }
@@ -89,7 +92,7 @@ function generateOfflineInsights(expenses: Expense[]): InsightItem[] {
   } else if (sortedCategories.length > 1) {
     const secondCat = sortedCategories[1];
     insights.push({
-      observation: `El gasto secundario proviene de ${categoryLabel(secondCat[0]).toLowerCase()} (${Math.round((secondCat[1] / Math.max(1, totalAmount)) * 100)}% del total). Revisa suscripciones innecesarias o aumentos recurrentes de precios de proveedores.`,
+      observation: `El gasto secundario proviene de ${label(secondCat[0]).toLowerCase()} (${Math.round((secondCat[1] / Math.max(1, totalAmount)) * 100)}% del total). Revisa suscripciones innecesarias o aumentos recurrentes de precios de proveedores.`,
       category_tag: secondCat[0],
     });
   }
@@ -99,7 +102,18 @@ function generateOfflineInsights(expenses: Expense[]): InsightItem[] {
 
 export async function POST(request: Request) {
   try {
+    const { user } = await getCurrentUser();
+    if (!user) {
+      return NextResponse.json({ error: 'No autorizado. Por favor, inicia sesión.' }, { status: 401 });
+    }
+
     const expenses = await getExpenses();
+
+    // Load user categories (including inactive) so names map even for inactive categories used by old expenses.
+    await ensureDefaultCategories(user.id);
+    const categories = await getCategories(user.id);
+    const categoryNames: Record<string, string> = {};
+    for (const c of categories) categoryNames[c.slug] = c.name;
 
     if (expenses.length < 5) {
       return NextResponse.json({
@@ -116,7 +130,7 @@ export async function POST(request: Request) {
 
     if (!apiKey) {
       // Offline heuristic fallback
-      const offlineInsights = generateOfflineInsights(expenses);
+      const offlineInsights = generateOfflineInsights(expenses, categoryNames);
       return NextResponse.json({
         insufficient_data: false,
         insights: offlineInsights,
@@ -131,12 +145,20 @@ export async function POST(request: Request) {
       amount: e.amount || 0,
       currency: e.currency || DEFAULT_CURRENCY,
       category: e.category,
+      category_name: categoryNames[e.category] || e.category,
       items_count: e.line_items?.length || 0,
     }));
+
+    const categoriesList = categories
+      .map((c) => `- ${c.slug}: ${c.name}${c.is_active ? '' : ' (inactiva)'}`)
+      .join('\n');
 
     const prompt = `Eres un analista financiero especializado en causas del gasto para pequeñas empresas.
 Analiza estos ${expenseSummary.length} registros de gastos:
 ${JSON.stringify(expenseSummary, null, 2)}
+
+Categorías del usuario (usa el slug como category_tag):
+${categoriesList}
 
 INSTRUCCIONES:
 Encuentra de 2 a 4 patrones o causas específicas y poco evidentes de las tendencias de gasto.
@@ -151,7 +173,7 @@ Responde ESTRICTAMENTE con JSON válido con esta forma:
   "insights": [
     {
       "observation": "observación detallada en español...",
-      "category_tag": "category_name (p. ej. inventory, transport, meals, utilities, supplies, etc.)"
+      "category_tag": "slug_de_categoria_del_usuario"
     }
   ]
 }`;
@@ -228,7 +250,7 @@ Responde ESTRICTAMENTE con JSON válido con esta forma:
     }
 
     if (!insightsResult || insightsResult.length === 0) {
-      insightsResult = generateOfflineInsights(expenses);
+      insightsResult = generateOfflineInsights(expenses, categoryNames);
     }
 
     return NextResponse.json({
@@ -240,8 +262,15 @@ Responde ESTRICTAMENTE con JSON válido con esta forma:
     console.error('Error al generar las recomendaciones:', error);
     // Fallback to offline heuristic insights on error
     try {
+      const { user } = await getCurrentUser();
       const expenses = await getExpenses();
-      const offlineInsights = generateOfflineInsights(expenses);
+      let categoryNames: Record<string, string> = {};
+      if (user) {
+        await ensureDefaultCategories(user.id);
+        const categories = await getCategories(user.id);
+        for (const c of categories) categoryNames[c.slug] = c.name;
+      }
+      const offlineInsights = generateOfflineInsights(expenses, categoryNames);
       return NextResponse.json({
         insufficient_data: false,
         insights: offlineInsights,

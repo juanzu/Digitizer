@@ -1,7 +1,6 @@
 import type {
   ConfidenceScores,
   Expense,
-  ExpenseCategory,
   LineItem,
 } from '@/types/expense';
 
@@ -31,7 +30,7 @@ export interface VendorMemoryRow {
 }
 
 export interface VendorMemoryEntry {
-  typical_category: ExpenseCategory;
+  typical_category: string;
   amount_history: number[];
   average_amount: number;
   last_seen: string;
@@ -79,14 +78,13 @@ export function rowToExpense(
     date: row.expense_date,
     amount: toNumber(row.total_amount),
     currency: row.currency ?? undefined,
-    category: (row.category || 'misc') as ExpenseCategory,
+    // Preserve slug as-is; do not silently coerce unknown slugs.
+    category: (row.category ?? '').trim(),
     line_items: toLineItems(row.items),
     confidence: toConfidence(row.confidence),
     raw_notes: row.raw_notes ?? null,
     image_thumbnail: imageThumbnail,
     created_at: row.created_at,
-    // user_id se incluye en el objeto Expense para que el frontend sepa quién lo creó
-    // (aunque la seguridad la aplica RLS en la base de datos)
     user_id: row.user_id,
   };
 }
@@ -101,7 +99,8 @@ export function expenseToRow(
     expense_date: expense.date,
     total_amount: expense.amount,
     currency: expense.currency ?? null,
-    category: expense.category || 'misc',
+    // Preserve slug as-is; do not silently coerce unknown slugs.
+    category: (expense.category ?? '').trim(),
     items: expense.line_items ?? [],
     confidence: expense.confidence,
     receipt_image_path: receiptImagePath,
@@ -137,13 +136,13 @@ export function vendorRowToEntry(row: VendorMemoryRow): VendorMemoryEntry {
     : [];
 
   return {
-    typical_category: (row.typical_category || 'misc') as ExpenseCategory,
+    // Preserve slug as-is; do not silently coerce unknown slugs.
+    typical_category: (row.typical_category ?? '').trim(),
     amount_history: history,
     average_amount: toNumber(row.avg_amount, 0)!,
     last_seen: row.updated_at
       ? row.updated_at.slice(0, 10)
       : new Date().toISOString().slice(0, 10),
-    // user_id se conserva en el entry (aunque la seguridad la aplica RLS)
     user_id: row.user_id,
   };
 }

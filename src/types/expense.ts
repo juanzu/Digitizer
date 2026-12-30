@@ -10,21 +10,8 @@ export interface ConfidenceScores {
   category: number;
 }
 
-export type ExpenseCategory = 
-  | "inventory" 
-  | "transport" 
-  | "utilities" 
-  | "rent" 
-  | "supplies" 
-  | "meals" 
-  | "equipment" 
-  | "marketing" 
-  | "repairs" 
-  | "software" 
-  | "services" 
-  | "taxes" 
-  | "insurance" 
-  | "misc";
+// Category is stored as a slug string (user-managed in DB). "misc" is the protected fallback.
+export type ExpenseCategory = string;
 
 export interface Expense {
   id: string; // uuid

@@ -1,9 +1,11 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { ProcessedReceiptResponse, ExpenseCategory, LineItem, ConfidenceScores } from '@/types/expense';
+import { ProcessedReceiptResponse, LineItem, ConfidenceScores } from '@/types/expense';
 import { DEFAULT_CURRENCY, CURRENCIES, formatCurrency } from '@/lib/textos';
 import CategorySelect from '@/components/CategorySelect';
+import { useCategories } from '@/hooks/useCategories';
+import { DEFAULT_CATEGORY_SLUG } from '@/lib/categories';
 
 interface ExpenseDetailsFormProps {
   initialData: ProcessedReceiptResponse;
@@ -12,7 +14,7 @@ interface ExpenseDetailsFormProps {
     date: string | null;
     amount: number | null;
     currency?: string;
-    category: ExpenseCategory;
+    category: string;
     line_items: LineItem[];
     confidence: ConfidenceScores;
     raw_notes: string | null;
@@ -27,10 +29,14 @@ export default function ExpenseDetailsForm({
   onDiscard,
   isSaving = false,
 }: ExpenseDetailsFormProps) {
+  const { categories, loading: categoriesLoading } = useCategories();
+  const activeCategories = categories.filter((c) => c.is_active);
+  const hasActiveCategories = activeCategories.length > 0;
+
   const [vendor, setVendor] = useState(initialData.vendor || '');
   const [date, setDate] = useState(initialData.date || '');
   const [currency, setCurrency] = useState(initialData.currency || DEFAULT_CURRENCY);
-  const [category, setCategory] = useState<ExpenseCategory>(initialData.category || 'misc');
+  const [category, setCategory] = useState<string>(initialData.category || DEFAULT_CATEGORY_SLUG);
   const [lineItems, setLineItems] = useState<LineItem[]>(initialData.line_items || []);
   const [rawNotes, setRawNotes] = useState(initialData.raw_notes || '');
 
@@ -66,7 +72,7 @@ export default function ExpenseDetailsForm({
     setVendor(initialData.vendor || '');
     setDate(initialData.date || '');
     setCurrency(initialData.currency || DEFAULT_CURRENCY);
-    setCategory(initialData.category || 'misc');
+    setCategory(initialData.category || DEFAULT_CATEGORY_SLUG);
     setLineItems(initialData.line_items || []);
     setRawNotes(initialData.raw_notes || '');
     
@@ -110,7 +116,7 @@ export default function ExpenseDetailsForm({
     setConfidence(prev => ({ ...prev, amount: 1.0 }));
   };
 
-  const handleCategoryChange = (val: ExpenseCategory) => {
+  const handleCategoryChange = (val: string) => {
     setCategory(val);
     setConfidence(prev => ({ ...prev, category: 1.0 }));
   };
@@ -553,6 +559,12 @@ export default function ExpenseDetailsForm({
         />
       </div>
 
+      {!categoriesLoading && !hasActiveCategories && (
+        <div className="p-3 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300 text-xs">
+          No hay categorías activas disponibles. Crea o reactiva una categoría en la sección <strong>Categorías</strong> para poder registrar este gasto.
+        </div>
+      )}
+
       {/* Actions */}
       <div className="flex items-center justify-between pt-4 border-t border-zinc-100 dark:border-zinc-900">
         <div>
@@ -580,7 +592,7 @@ export default function ExpenseDetailsForm({
           </button>
           <button
             type="submit"
-            disabled={isSaving}
+            disabled={isSaving || (!categoriesLoading && !hasActiveCategories)}
             className="px-5 py-2 text-sm font-semibold rounded-xl bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-600 text-white shadow-sm hover:shadow-md transition-all cursor-pointer flex items-center space-x-1.5 disabled:opacity-70 disabled:cursor-not-allowed"
           >
             <span>{isSaving ? 'Guardando...' : 'Guardar gasto'}</span>

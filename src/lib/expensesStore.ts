@@ -62,6 +62,33 @@ export async function getExpenses(): Promise<Expense[]> {
 }
 
 /**
+ * Lee un gasto específico del usuario autenticado.
+ * RLS (Row Level Security) filtrará automáticamente por user_id = auth.uid().
+ */
+export async function getExpenseById(id: string, userId: string): Promise<Expense | null> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from('expenses')
+    .select('*')
+    .eq('id', id)
+    .maybeSingle();
+
+  if (error) {
+    console.error('Error al leer el gasto desde Supabase:', error);
+    throw new Error('No se pudo obtener el gasto.');
+  }
+
+  if (!data || data.user_id !== userId) return null;
+
+  const row = data as ExpenseRow;
+  const imageThumbnail = row.receipt_image_path
+    ? await createReceiptSignedUrl(row.receipt_image_path)
+    : null;
+
+  return rowToExpense(row, imageThumbnail);
+}
+
+/**
  * Guarda un nuevo gasto.
  * - Asigna user_id = id del usuario autenticado (pasado por el API route).
  * - Sube la imagen al bucket y guarda la ruta.

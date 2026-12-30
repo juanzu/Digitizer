@@ -69,7 +69,8 @@ export async function getVendorMemoryStore(): Promise<Record<string, VendorMemor
       // La columna real es updated_at; la app lo mapea a last_seen
       const key = `${row.user_id}:${row.vendor_name}`;
       store[key] = {
-        typical_category: (row.typical_category || 'misc') as ExpenseCategory,
+        // Preserve slug as-is; do not silently coerce unknown slugs.
+        typical_category: (row.typical_category ?? '').trim(),
         amount_history: Array.isArray(row.amount_history) ? row.amount_history : [],
         average_amount: Number(row.avg_amount) || 0,
         last_seen: row.updated_at || new Date().toISOString().slice(0, 10),

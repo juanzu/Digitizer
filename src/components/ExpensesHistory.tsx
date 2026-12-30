@@ -1,7 +1,9 @@
 'use client';
 
 import { useState, useMemo } from 'react';
-import { Expense, ExpenseCategory, LineItem } from '@/types/expense';
+import { Expense, LineItem } from '@/types/expense';
+import { useCategories } from '@/hooks/useCategories';
+import { iconEmoji, DEFAULT_CATEGORY_SLUG } from '@/lib/categories';
 import { DEFAULT_CURRENCY, LOCALE, categoryLabel, formatCurrency } from '@/lib/textos';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import CategorySelect from '@/components/CategorySelect';
@@ -13,66 +15,33 @@ interface ExpensesHistoryProps {
   onClearHistory?: () => void;
 }
 
-const CATEGORY_STYLES: Record<ExpenseCategory, { label: string; badge: string }> = {
-  meals: {
-    label: 'Comidas 🍷',
-    badge: 'bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200/50 dark:border-purple-800/30',
-  },
-  inventory: {
-    label: 'Inventario 📦',
-    badge: 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200/50 dark:border-indigo-800/30',
-  },
-  transport: {
-    label: 'Transporte 🚚',
-    badge: 'bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 border border-sky-200/50 dark:border-sky-800/30',
-  },
-  utilities: {
-    label: 'Servicios ⚡',
-    badge: 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200/50 dark:border-amber-800/30',
-  },
-  rent: {
-    label: 'Alquiler 🏢',
-    badge: 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200/50 dark:border-rose-800/30',
-  },
-  supplies: {
-    label: 'Útiles 🛒',
-    badge: 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200/50 dark:border-emerald-800/30',
-  },
-  equipment: {
-    label: 'Equipos ⚙️',
-    badge: 'bg-cyan-50 dark:bg-cyan-950/40 text-cyan-700 dark:text-cyan-300 border border-cyan-200/50 dark:border-cyan-800/30',
-  },
-  marketing: {
-    label: 'Marketing 📢',
-    badge: 'bg-fuchsia-50 dark:bg-fuchsia-950/40 text-fuchsia-700 dark:text-fuchsia-300 border border-fuchsia-200/50 dark:border-fuchsia-800/30',
-  },
-  repairs: {
-    label: 'Reparaciones 🛠️',
-    badge: 'bg-orange-50 dark:bg-orange-950/40 text-orange-700 dark:text-orange-300 border border-orange-200/50 dark:border-orange-800/30',
-  },
-  software: {
-    label: 'Software 💻',
-    badge: 'bg-violet-50 dark:bg-violet-950/40 text-violet-700 dark:text-violet-300 border border-violet-200/50 dark:border-violet-800/30',
-  },
-  services: {
-    label: 'Servicios 💼',
-    badge: 'bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200/50 dark:border-blue-800/30',
-  },
-  taxes: {
-    label: 'Impuestos 🏛️',
-    badge: 'bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 border border-red-200/50 dark:border-red-800/30',
-  },
-  insurance: {
-    label: 'Seguros 🛡️',
-    badge: 'bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300 border border-teal-200/50 dark:border-teal-800/30',
-  },
-  misc: {
-    label: 'Otros 📁',
-    badge: 'bg-zinc-100 dark:bg-zinc-900 text-zinc-750 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-800',
-  },
-};
-
 export default function ExpensesHistory({ expenses, onDeleteExpense, onUpdateExpense, onClearHistory }: ExpensesHistoryProps) {
+  const { categories } = useCategories();
+  const categoryBySlug = new Map(categories.map((c) => [c.slug, c]));
+  const categoryNames = Object.fromEntries(categories.map((c) => [c.slug, c.name]));
+
+  const getBadgeStyle = (slug: string) => {
+    const cat = categoryBySlug.get(slug);
+    if (!cat) {
+      return {
+        label: slug || 'Sin categoría',
+        style: {
+          backgroundColor: 'rgba(113,113,122,0.10)',
+          color: '#52525b',
+          border: '1px solid rgba(113,113,122,0.25)',
+        },
+      };
+    }
+    return {
+      label: `${iconEmoji(cat.icon)} ${cat.name}${cat.is_active ? '' : ' (inactiva)'}`,
+      style: {
+        backgroundColor: `${cat.color}1a`,
+        color: cat.color,
+        border: `1px solid ${cat.color}40`,
+      },
+    };
+  };
+
   const [selectedExpense, setSelectedExpense] = useState<Expense | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -84,7 +53,7 @@ export default function ExpensesHistory({ expenses, onDeleteExpense, onUpdateExp
   const [editDate, setEditDate] = useState('');
   const [editAmount, setEditAmount] = useState<number | ''>('');
   const [editCurrency, setEditCurrency] = useState<string>(DEFAULT_CURRENCY);
-  const [editCategory, setEditCategory] = useState<ExpenseCategory>('misc');
+  const [editCategory, setEditCategory] = useState<string>(DEFAULT_CATEGORY_SLUG);
   const [editLineItems, setEditLineItems] = useState<LineItem[]>([]);
   const [editNotes, setEditNotes] = useState('');
 
@@ -253,7 +222,7 @@ export default function ExpensesHistory({ expenses, onDeleteExpense, onUpdateExp
               <tr>
                 <td style="white-space: nowrap;">${e.date || 'N/D'}</td>
                 <td><strong>${e.vendor || 'Recibo escaneado'}</strong></td>
-                <td><span class="badge">${categoryLabel(e.category)}</span></td>
+                <td><span class="badge">${categoryLabel(e.category, categoryNames)}</span></td>
                 <td>
                   ${(e.line_items && e.line_items.length > 0)
                     ? `<ul class="items">${e.line_items.map((i) => `<li>${i.description}: <strong>${formatCurrency(Number(i.amount), e.currency || DEFAULT_CURRENCY)}</strong></li>`).join('')}</ul>`
@@ -406,20 +375,16 @@ export default function ExpensesHistory({ expenses, onDeleteExpense, onUpdateExp
             className="w-full px-3 py-2 text-xs rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-zinc-900 dark:text-zinc-50 focus:outline-hidden focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
           >
             <option value="all">Todas las categorías ({expenses.length})</option>
-            <option value="meals">🍷 Comidas</option>
-            <option value="inventory">📦 Inventario / reventa</option>
-            <option value="transport">🚚 Transporte y combustible</option>
-            <option value="utilities">⚡ Servicios y facturas</option>
-            <option value="rent">🏢 Alquiler y local</option>
-            <option value="supplies">🛒 Útiles de la tienda</option>
-            <option value="equipment">⚙️ Equipos</option>
-            <option value="marketing">📢 Marketing y publicidad</option>
-            <option value="repairs">🛠️ Reparaciones y mantenimiento</option>
-            <option value="software">💻 Software y suscripciones</option>
-            <option value="services">💼 Servicios profesionales</option>
-            <option value="taxes">🏛️ Impuestos e IVA</option>
-            <option value="insurance">🛡️ Seguros</option>
-            <option value="misc">📁 Otros gastos</option>
+            {categories.map((c) => (
+              <option key={c.slug} value={c.slug}>
+                {iconEmoji(c.icon)} {c.name}{c.is_active ? '' : ' (inactiva)'}
+              </option>
+            ))}
+            {Array.from(new Set(expenses.map((e) => (e.category ?? '').trim()).filter((slug) => slug && !categoryBySlug.has(slug)))).map((slug) => (
+              <option key={slug} value={slug}>
+                {slug} (sin categoría activa)
+              </option>
+            ))}
           </select>
         </div>
       )}
@@ -441,7 +406,7 @@ export default function ExpensesHistory({ expenses, onDeleteExpense, onUpdateExp
               </thead>
               <tbody className="divide-y divide-zinc-100 dark:divide-zinc-900">
                 {filteredExpenses.map((expense) => {
-                  const style = CATEGORY_STYLES[expense.category] || CATEGORY_STYLES.misc;
+                  const badge = getBadgeStyle(expense.category);
                   const curr = expense.currency || DEFAULT_CURRENCY;
 
                   return (
@@ -463,8 +428,8 @@ export default function ExpensesHistory({ expenses, onDeleteExpense, onUpdateExp
                         {formatDate(expense.date)}
                       </td>
                       <td className="px-4 py-3">
-                        <span className={`inline-block text-[11px] font-bold px-2 py-0.5 rounded-full ${style.badge}`}>
-                          {style.label}
+                        <span className="inline-block text-[11px] font-bold px-2 py-0.5 rounded-full" style={badge.style}>
+                          {badge.label}
                         </span>
                       </td>
                       <td className="px-4 py-3 text-right font-extrabold text-zinc-950 dark:text-white whitespace-nowrap">
@@ -592,6 +557,8 @@ export default function ExpensesHistory({ expenses, onDeleteExpense, onUpdateExp
                     <CategorySelect
                       value={editCategory}
                       onChange={setEditCategory}
+                      includeInactive
+                      allowUnknownCurrent
                       triggerClassName="w-full px-3 py-1.5 text-xs border rounded-xl dark:border-zinc-800 bg-transparent text-zinc-900 dark:text-white"
                     />
                   </div>
@@ -657,8 +624,11 @@ export default function ExpensesHistory({ expenses, onDeleteExpense, onUpdateExp
                     <p className="text-lg font-extrabold text-indigo-600 dark:text-indigo-400">
                       {formatCurrency(selectedExpense.amount ?? 0, selectedExpense.currency || DEFAULT_CURRENCY)}
                     </p>
-                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${CATEGORY_STYLES[selectedExpense.category]?.badge || ''}`}>
-                      {CATEGORY_STYLES[selectedExpense.category]?.label || selectedExpense.category}
+                    <span
+                      className="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full"
+                      style={getBadgeStyle(selectedExpense.category).style}
+                    >
+                      {getBadgeStyle(selectedExpense.category).label}
                     </span>
                   </div>
                 </div>

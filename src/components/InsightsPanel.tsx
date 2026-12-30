@@ -1,31 +1,26 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { InsightItem } from '@/app/api/generate-insights/route';
 import { categoryLabel } from '@/lib/textos';
-
-const CATEGORY_COLORS: Record<string, string> = {
-  meals: 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20',
-  inventory: 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/20',
-  transport: 'bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/20',
-  utilities: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20',
-  rent: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20',
-  supplies: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20',
-  equipment: 'bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border-cyan-500/20',
-  marketing: 'bg-fuchsia-500/10 text-fuchsia-600 dark:text-fuchsia-400 border-fuchsia-500/20',
-  repairs: 'bg-orange-500/10 text-orange-600 dark:text-orange-400 border-orange-500/20',
-  software: 'bg-violet-500/10 text-violet-600 dark:text-violet-400 border-violet-500/20',
-  services: 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20',
-  taxes: 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20',
-  insurance: 'bg-teal-500/10 text-teal-600 dark:text-teal-400 border-teal-500/20',
-  misc: 'bg-zinc-500/10 text-zinc-600 dark:text-zinc-400 border-zinc-500/20',
-};
+import { useCategories } from '@/hooks/useCategories';
 
 interface InsightsPanelProps {
   expensesCount: number;
 }
 
 export default function InsightsPanel({ expensesCount }: InsightsPanelProps) {
+  const { categories } = useCategories();
+  const categoryNames = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const c of categories) map[c.slug] = c.name;
+    return map;
+  }, [categories]);
+  const categoryColors = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const c of categories) map[c.slug] = c.color || '#71717a';
+    return map;
+  }, [categories]);
   const [insights, setInsights] = useState<InsightItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [insufficientData, setInsufficientData] = useState(false);
@@ -144,15 +139,21 @@ export default function InsightsPanel({ expensesCount }: InsightsPanelProps) {
 
       <div className="space-y-3">
         {insights.map((item, idx) => {
-          const catStyle = CATEGORY_COLORS[item.category_tag.toLowerCase()] || CATEGORY_COLORS.misc;
+          const color = categoryColors[item.category_tag];
+          const catStyle = color
+            ? { backgroundColor: `${color}1a`, color, borderColor: `${color}40` }
+            : { backgroundColor: 'rgba(113,113,122,0.10)', color: '#52525b', borderColor: 'rgba(113,113,122,0.25)' };
           return (
             <div
               key={idx}
               className="p-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 shadow-xs space-y-2 hover:border-indigo-500/30 transition-all"
             >
               <div className="flex items-center justify-between">
-                <span className={`text-[10px] uppercase tracking-wider font-extrabold px-2 py-0.5 rounded-md border ${catStyle}`}>
-                  {categoryLabel(item.category_tag)}
+                <span
+                  className="text-[10px] uppercase tracking-wider font-extrabold px-2 py-0.5 rounded-md border"
+                  style={catStyle}
+                >
+                  {categoryLabel(item.category_tag, categoryNames)}
                 </span>
                 <span className="text-[10px] text-zinc-400 font-semibold">Análisis #{idx + 1}</span>
               </div>

@@ -42,6 +42,9 @@ export const CATEGORY_LABELS: Record<string, string> = {
   misc: 'Otros gastos',
 };
 
-export function categoryLabel(category: string): string {
-  return CATEGORY_LABELS[category] ?? 'Otros gastos';
+export function categoryLabel(category: string, namesBySlug?: Record<string, string>): string {
+  if (namesBySlug && namesBySlug[category]) return namesBySlug[category];
+  if (CATEGORY_LABELS[category]) return CATEGORY_LABELS[category];
+  // Preserve unknown slug visibly (do not coerce to misc)
+  return category || 'Sin categoría';
 }

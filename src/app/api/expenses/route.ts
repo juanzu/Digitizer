@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/supabase/server';
-import { getExpenses, addExpense, updateExpense, deleteExpense, clearExpenses } from '@/lib/expensesStore';
+import { getExpenses, addExpense, clearExpenses } from '@/lib/expensesStore';
 import { recordVendorExpense } from '@/lib/vendorMemoryStore';
+import { assertCategoryActiveForUser, ensureDefaultCategories } from '@/lib/categoriesStore';
 import { Expense } from '@/types/expense';
 import {
   apiErrorResponse,
@@ -42,6 +43,15 @@ export async function POST(request: Request) {
     }
 
     const userId = user.id;
+    await ensureDefaultCategories(userId);
+
+    const requestedCategory = (body.category || 'misc').trim() || 'misc';
+    try {
+      await assertCategoryActiveForUser(userId, requestedCategory);
+    } catch (err) {
+      const msg = (err as Error)?.message || 'La categoría seleccionada no es válida.';
+      return NextResponse.json({ error: msg }, { status: 400 });
+    }
 
     // Build a standard Expense structure (user_id se asigna en el servidor)
     const newExpense: Expense = {
@@ -51,7 +61,7 @@ export async function POST(request: Request) {
       date: body.date !== undefined ? body.date : null,
       amount: body.amount !== undefined ? body.amount : null,
       currency: body.currency,
-      category: body.category || 'misc',
+      category: requestedCategory,
       line_items: body.line_items || [],
       confidence: body.confidence || {
         vendor: body.vendor ? 1.0 : 0.0,

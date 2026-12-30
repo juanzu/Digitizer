@@ -8,7 +8,10 @@ import ExpensesHistory from '@/components/ExpensesHistory';
 import ThemeToggle from '@/components/ThemeToggle';
 import LogoutButton from '@/components/LogoutButton';
 import SuccessDialog from '@/components/SuccessDialog';
-import { Expense, ProcessedReceiptResponse, ExpenseCategory, LineItem } from '@/types/expense';
+import { Expense, ProcessedReceiptResponse, LineItem } from '@/types/expense';
+import { DEFAULT_CATEGORY_SLUG } from '@/lib/categories';
+import { useCategories } from '@/hooks/useCategories';
+import Link from 'next/link';
 import { browserClient } from '@/lib/supabase/client';
 import { formatCurrency } from '@/lib/textos';
 
@@ -26,6 +29,7 @@ const SCAN_NOTICE_STYLES: Record<ScanNotice['type'], string> = {
 };
 
 export default function Home() {
+  const { categories } = useCategories();
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
   const [scannedReceipt, setScannedReceipt] = useState<ProcessedReceiptResponse | null>(null);
@@ -142,8 +146,14 @@ export default function Home() {
     setScanNotice(null);
 
     if (sampleData) {
+      // Map demo category to an active user category (demo defaults may be inactive).
+      const activeSlugs = new Set(categories.filter((c) => c.is_active).map((c) => c.slug));
+      const mappedCategory = activeSlugs.has(sampleData.category)
+        ? sampleData.category
+        : (activeSlugs.has(DEFAULT_CATEGORY_SLUG) ? DEFAULT_CATEGORY_SLUG : categories.find((c) => c.is_active)?.slug || DEFAULT_CATEGORY_SLUG);
+      const adjusted = { ...sampleData, category: mappedCategory };
       setTimeout(() => {
-        setScannedReceipt(sampleData);
+        setScannedReceipt(adjusted);
         setIsProcessing(false);
         setScanNotice({
           type: 'success',
@@ -216,7 +226,7 @@ export default function Home() {
     date: string | null;
     amount: number | null;
     currency?: string;
-    category: ExpenseCategory;
+    category: string;
     line_items: LineItem[];
     raw_notes: string | null;
   }) => {
@@ -308,7 +318,14 @@ export default function Home() {
         const updatedExpense = await res.json();
         setExpenses((prev) => prev.map((e) => (e.id === id ? updatedExpense : e)));
       } else {
-        alert('No se pudo actualizar el gasto');
+        let message = 'No se pudo actualizar el gasto';
+        try {
+          const data = await res.json();
+          if (data?.error && typeof data.error === 'string') message = data.error;
+        } catch {
+          // ignore parse errors
+        }
+        alert(message);
       }
     } catch (err) {
       console.error('Error updating expense:', err);
@@ -371,6 +388,12 @@ export default function Home() {
           </div>
 
           <div className="flex items-center space-x-3">
+            <Link
+              href="/categories"
+              className="px-3 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors text-xs font-semibold"
+            >
+              Categorías
+            </Link>
             {userEmail && (
               <span className="hidden sm:inline text-xs text-zinc-500 dark:text-zinc-400 truncate max-w-[200px]" title={userEmail}>
                 {userEmail}

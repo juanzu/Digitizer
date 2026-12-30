@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getCurrentUser } from '@/lib/supabase/server';
-import { updateExpense, deleteExpense } from '@/lib/expensesStore';
+import { getExpenseById, updateExpense, deleteExpense } from '@/lib/expensesStore';
+import { assertCategoryActiveForUser, ensureDefaultCategories } from '@/lib/categoriesStore';
 import {
   apiErrorResponse,
   isUuid,
@@ -35,6 +36,28 @@ export async function PATCH(
         { error: 'Los datos de la actualización no son válidos.' },
         { status: 400 }
       );
+    }
+
+    // Validate category change: if category is unchanged allow (even inactive); if changed must exist and be active.
+    if (body.category !== undefined) {
+      await ensureDefaultCategories(userId);
+      const existing = await getExpenseById(id, userId);
+      if (!existing) {
+        return NextResponse.json(
+          { error: 'Gasto no encontrado o no tiene permiso.' },
+          { status: 404 }
+        );
+      }
+      const nextCategory = (body.category || '').trim() || 'misc';
+      if (nextCategory !== (existing.category || '').trim()) {
+        try {
+          await assertCategoryActiveForUser(userId, nextCategory);
+        } catch (err) {
+          const msg = (err as Error)?.message || 'La categoría seleccionada no es válida.';
+          return NextResponse.json({ error: msg }, { status: 400 });
+        }
+      }
+      body.category = nextCategory;
     }
 
     // Actualizar y verificar propiedad

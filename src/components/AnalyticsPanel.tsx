@@ -1,9 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { Expense, ExpenseCategory } from '@/types/expense';
+import { Expense } from '@/types/expense';
 import InsightsPanel from '@/components/InsightsPanel';
 import { DEFAULT_BUDGET, DEFAULT_CURRENCY, formatCurrency, formatInteger, formatNumber } from '@/lib/textos';
+import { useCategories } from '@/hooks/useCategories';
 
 
 interface AnalyticsPanelProps {
@@ -11,7 +12,7 @@ interface AnalyticsPanelProps {
 }
 
 interface CategorySummary {
-  category: ExpenseCategory;
+  category: string;
   label: string;
   amount: number;
   percentage: number;
@@ -20,95 +21,16 @@ interface CategorySummary {
   bgLight: string;
 }
 
-const CATEGORY_META: Record<ExpenseCategory, { label: string; color: string; textColor: string; bgLight: string }> = {
-  meals: {
-    label: 'Comidas, restaurantes y hospitalidad',
-    color: '#8b5cf6', // Violet
-    textColor: 'text-purple-600 dark:text-purple-400',
-    bgLight: 'bg-purple-500/5 dark:bg-purple-500/10',
-  },
-  inventory: {
-    label: 'Inventario / mercancía para reventa',
-    color: '#6366f1', // Indigo
-    textColor: 'text-indigo-600 dark:text-indigo-400',
-    bgLight: 'bg-indigo-500/5 dark:bg-indigo-500/10',
-  },
-  transport: {
-    label: 'Transporte, combustible y viajes',
-    color: '#0ea5e9', // Sky
-    textColor: 'text-sky-600 dark:text-sky-400',
-    bgLight: 'bg-sky-500/5 dark:bg-sky-500/10',
-  },
-  utilities: {
-    label: 'Servicios públicos y facturas',
-    color: '#f59e0b', // Amber
-    textColor: 'text-amber-600 dark:text-amber-400',
-    bgLight: 'bg-amber-500/5 dark:bg-amber-500/10',
-  },
-  rent: {
-    label: 'Alquiler y local comercial',
-    color: '#f43f5e', // Rose
-    textColor: 'text-rose-600 dark:text-rose-400',
-    bgLight: 'bg-rose-500/5 dark:bg-rose-500/10',
-  },
-  supplies: {
-    label: 'Útiles de la tienda y papelería',
-    color: '#10b981', // Emerald
-    textColor: 'text-emerald-600 dark:text-emerald-400',
-    bgLight: 'bg-emerald-500/5 dark:bg-emerald-500/10',
-  },
-  equipment: {
-    label: 'Equipos y maquinaria',
-    color: '#06b6d4', // Cyan
-    textColor: 'text-cyan-600 dark:text-cyan-400',
-    bgLight: 'bg-cyan-500/5 dark:bg-cyan-500/10',
-  },
-  marketing: {
-    label: 'Marketing y publicidad',
-    color: '#d946ef', // Fuchsia
-    textColor: 'text-fuchsia-600 dark:text-fuchsia-400',
-    bgLight: 'bg-fuchsia-500/5 dark:bg-fuchsia-500/10',
-  },
-  repairs: {
-    label: 'Reparaciones y mantenimiento',
-    color: '#f97316', // Orange
-    textColor: 'text-orange-600 dark:text-orange-400',
-    bgLight: 'bg-orange-500/5 dark:bg-orange-500/10',
-  },
-  software: {
-    label: 'Software y suscripciones',
-    color: '#7c3aed', // Purple-Deep
-    textColor: 'text-violet-600 dark:text-violet-400',
-    bgLight: 'bg-violet-500/5 dark:bg-violet-500/10',
-  },
-  services: {
-    label: 'Honorarios y servicios profesionales',
-    color: '#2563eb', // Blue
-    textColor: 'text-blue-600 dark:text-blue-400',
-    bgLight: 'bg-blue-500/5 dark:bg-blue-500/10',
-  },
-  taxes: {
-    label: 'Impuestos, IVA y licencias',
-    color: '#dc2626', // Red
-    textColor: 'text-red-600 dark:text-red-400',
-    bgLight: 'bg-red-500/5 dark:bg-red-500/10',
-  },
-  insurance: {
-    label: 'Seguros y coberturas',
-    color: '#0d9488', // Teal
-    textColor: 'text-teal-600 dark:text-teal-400',
-    bgLight: 'bg-teal-500/5 dark:bg-teal-500/10',
-  },
-  misc: {
-    label: 'Otros gastos',
-    color: '#71717a', // Zinc
-    textColor: 'text-zinc-600 dark:text-zinc-400',
-    bgLight: 'bg-zinc-500/5 dark:bg-zinc-500/10',
-  },
+const NEUTRAL_META = {
+  label: '',
+  color: '#71717a',
+  textColor: 'text-zinc-600 dark:text-zinc-400',
+  bgLight: 'bg-zinc-500/5 dark:bg-zinc-500/10',
 };
 
 export default function AnalyticsPanel({ expenses }: AnalyticsPanelProps) {
-  const [activeCategory, setActiveCategory] = useState<ExpenseCategory | null>(null);
+  const { categories } = useCategories();
+  const [activeCategory, setActiveCategory] = useState<string | null>(null);
   const [budgetLimit, setBudgetLimit] = useState<number>(DEFAULT_BUDGET);
   const [isEditingBudget, setIsEditingBudget] = useState(false);
   const [budgetInput, setBudgetInput] = useState(String(DEFAULT_BUDGET));
@@ -118,45 +40,27 @@ export default function AnalyticsPanel({ expenses }: AnalyticsPanelProps) {
 
   const totalSpend = expenses.reduce((sum, e) => sum + (e.amount || 0), 0);
 
-  // Group by category
-  const categoryGrouped: Record<ExpenseCategory, number> = {
-    meals: 0,
-    inventory: 0,
-    transport: 0,
-    utilities: 0,
-    rent: 0,
-    supplies: 0,
-    equipment: 0,
-    marketing: 0,
-    repairs: 0,
-    software: 0,
-    services: 0,
-    taxes: 0,
-    insurance: 0,
-    misc: 0,
-  };
-
+  // Group by real expense category slugs (including inactive/unknown slugs)
+  const categoryGrouped: Record<string, number> = {};
   expenses.forEach((e) => {
-    const cat = e.category || 'misc';
-    if (categoryGrouped[cat] !== undefined) {
-      categoryGrouped[cat] += e.amount || 0;
-    } else {
-      categoryGrouped.misc += e.amount || 0;
-    }
+    const cat = (e.category ?? '').trim();
+    if (!cat) return;
+    categoryGrouped[cat] = (categoryGrouped[cat] || 0) + (e.amount || 0);
   });
+
+  const categoryBySlug = new Map(categories.map((c) => [c.slug, c]));
 
   const summaries: CategorySummary[] = Object.entries(categoryGrouped)
     .map(([cat, amt]) => {
-      const category = cat as ExpenseCategory;
-      const meta = CATEGORY_META[category] || CATEGORY_META.misc;
+      const meta = categoryBySlug.get(cat);
       return {
-        category,
-        label: meta.label,
+        category: cat,
+        label: meta?.name || cat,
         amount: Math.round(amt * 100) / 100,
         percentage: totalSpend > 0 ? (amt / totalSpend) * 100 : 0,
-        color: meta.color,
-        textColor: meta.textColor,
-        bgLight: meta.bgLight,
+        color: meta?.color || NEUTRAL_META.color,
+        textColor: NEUTRAL_META.textColor,
+        bgLight: NEUTRAL_META.bgLight,
       };
     })
     .filter((item) => item.amount > 0)
@@ -372,7 +276,7 @@ export default function AnalyticsPanel({ expenses }: AnalyticsPanelProps) {
               {activeCategory ? (
                 <>
                   <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider">
-                    {CATEGORY_META[activeCategory]?.label ?? activeCategory}
+                    {summaries.find((s) => s.category === activeCategory)?.label ?? activeCategory}
                   </span>
                   <span className="text-base font-extrabold text-zinc-900 dark:text-white">
                     {Math.round((categoryGrouped[activeCategory] / totalSpend) * 100)}%

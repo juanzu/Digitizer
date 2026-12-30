@@ -3,6 +3,8 @@ import { ProcessedReceiptResponse } from '@/types/expense';
 import { checkVendorMemory } from '@/lib/vendorMemoryStore';
 import Tesseract from 'tesseract.js';
 import { getCurrentUser } from '@/lib/supabase/server';
+import { ensureDefaultCategories, getCategories, resolveCategorySlugForOcr } from '@/lib/categoriesStore';
+import { DEFAULT_CATEGORY_SLUG } from '@/lib/categories';
 
 function parseBase64Image(dataUrl: string): { mediaType: string; base64Data: string; buffer: Buffer } {
   const matches = dataUrl.match(/^data:((?:image|application)\/[a-zA-Z-+]+);base64,(.+)$/);
@@ -22,7 +24,14 @@ function parseBase64Image(dataUrl: string): { mediaType: string; base64Data: str
   };
 }
 
-const SYSTEM_PROMPT = `Eres una IA de procesamiento de recibos muy precisa, especializada en pequeños comerciantes de Colombia.
+function buildSystemPrompt(categories: Array<{ slug: string; name: string }>): string {
+  const active = categories.length > 0 ? categories : [{ slug: DEFAULT_CATEGORY_SLUG, name: 'Otros gastos' }];
+  const slugsUnion = active.map((c) => `"${c.slug}"`).join(' | ');
+  const categoryLines = active
+    .map((c) => `   - "${c.slug}" para ${c.name}.`)
+    .join('\n');
+
+  return `Eres una IA de procesamiento de recibos muy precisa, especializada en pequeños comerciantes de Colombia.
 Tu tarea es analizar imágenes de recibos, que pueden tener escritura a mano desordenada, impresión térmica desgastada, secciones rotas y diseños locales no estándar.
 Extrae campos estructurados, cada artículo con su precio exacto, detecta el símbolo de la moneda y evalúa tu propia confianza para los campos clave.
 Los recibos pueden estar escritos en español; interpreta nombres de comercios, artículos, fechas y montos en español, y conserva los textos originales del recibo.
@@ -33,7 +42,7 @@ Extrae la siguiente estructura JSON (no cambies los nombres de las claves):
   "date": string | null,        // formato ISO (AAAA-MM-DD) si se puede determinar; si no, null
   "amount": number | null,      // monto total bruto como número
   "currency": string,           // símbolo de moneda extraído, p. ej. "$", "€", "US$", "£"
-  "category": "inventory" | "transport" | "utilities" | "rent" | "supplies" | "meals" | "equipment" | "marketing" | "repairs" | "software" | "services" | "taxes" | "insurance" | "misc",
+  "category": ${slugsUnion},
   "line_items": [
     { "description": string, "amount": number }
   ],
@@ -50,28 +59,16 @@ REGLAS CRÍTICAS:
 1. Maneja escritura a mano deficiente, impresión desgastada, partes rotas y diseños no estándar.
 2. EXACTITUD DEL MONTO TOTAL Y DESCUENTOS: Extrae descuentos, promociones, cashback, deducciones por canje, depósitos o artículos devueltos como artículos con montos NEGATIVOS (p. ej., {"description": "Descuento / Promoción", "amount": -20.00}). Verifica que sum(line_items) sea exactamente igual al monto total neto pagado (costos positivos menos descuentos negativos).
 3. MONEDA: Busca símbolos de moneda. Para recibos colombianos, usa "$" (peso colombiano). También reconoce "US$", "€" y "£". Si no se especifica, usa "$" por defecto. No inventes conversiones de moneda.
-4. Categoriza con cuidado (usa exactamente estos valores internos):
-   - "meals" para restaurantes, cafeterías, comidas, bebidas y hospitalidad.
-   - "inventory" para mercancía comprada para reventa o materias primas.
-   - "transport" para combustible, gasolina, diésel, domicilios, alquiler de vehículos, viajes.
-   - "utilities" para electricidad, agua, energía, teléfono, internet.
-   - "rent" para alquiler de local, arriendo de espacio, arrendamiento de terreno.
-   - "supplies" para empaques, papelería, aseo del local, insumos menores.
-   - "equipment" para ferretería, electrónica, maquinaria, equipos de cómputo, herramientas pesadas.
-   - "marketing" para anuncios, impresión de pendones, volantes, artículos promocionales, publicidad en redes.
-   - "repairs" para mantenimiento de vehículos, mecánica, reparaciones del local, trabajos de mantenimiento.
-   - "software" para aplicaciones SaaS, suscripciones, dominios, alojamiento en la nube.
-   - "services" para honorarios profesionales, servicios legales, contabilidad, consultoría, contratistas.
-   - "taxes" para IVA, impuestos, aranceles, licencias y tasas gubernamentales.
-   - "insurance" para pólizas de seguro del negocio o del vehículo.
-   - "misc" para cualquier otra cosa.
+4. Categoriza con cuidado (usa SOLO uno de estos slugs internos activos):
+${categoryLines}
 5. EVALUACIÓN DE CONFIANZA:
    - Para cada campo ("vendor", "date", "amount", "category"), asigna una confianza flotante entre 0.0 y 1.0 según la claridad visual.
    - Si la escritura no es clara, el recibo está desgastado/roto, borroso o un campo es ambiguo, asigna una confianza BAJA con honestidad (< 0.6).
    - No adivines con falsa confianza: es mejor marcar la incertidumbre que reportar un valor erróneo como seguro.
 6. Devuelve ÚNICAMENTE la cadena JSON sin formato adicional, comenzando con '{' y terminando con '}'.`;
+}
 
-async function callGeminiVision(base64Data: string, mediaType: string, apiKey: string): Promise<ProcessedReceiptResponse> {
+async function callGeminiVision(base64Data: string, mediaType: string, apiKey: string, systemPrompt: string): Promise<ProcessedReceiptResponse> {
   const models = ['gemini-3.6-flash', 'gemini-flash-latest', 'gemini-2.0-flash', 'gemini-3.5-flash'];
   let lastError = '';
 
@@ -82,7 +79,7 @@ async function callGeminiVision(base64Data: string, mediaType: string, apiKey: s
         contents: [
           {
             parts: [
-              { text: SYSTEM_PROMPT + "\n\nExtrae los datos del recibo de esta imagen." },
+              { text: systemPrompt + "\n\nExtrae los datos del recibo de esta imagen." },
               {
                 inlineData: {
                   mimeType: mediaType,
@@ -128,7 +125,7 @@ async function callGeminiVision(base64Data: string, mediaType: string, apiKey: s
 }
 
 
-async function callClaudeVision(base64Data: string, mediaType: string, apiKey: string): Promise<ProcessedReceiptResponse> {
+async function callClaudeVision(base64Data: string, mediaType: string, apiKey: string, systemPrompt: string): Promise<ProcessedReceiptResponse> {
   const response = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: {
@@ -139,7 +136,7 @@ async function callClaudeVision(base64Data: string, mediaType: string, apiKey: s
     body: JSON.stringify({
       model: 'claude-3-5-sonnet-20241022',
       max_tokens: 4000,
-      system: SYSTEM_PROMPT,
+      system: systemPrompt,
       messages: [
         {
           role: 'user',
@@ -163,7 +160,7 @@ async function callClaudeVision(base64Data: string, mediaType: string, apiKey: s
   return parseJsonResponse(rawText);
 }
 
-async function callOpenAIVision(base64Data: string, mediaType: string, apiKey: string): Promise<ProcessedReceiptResponse> {
+async function callOpenAIVision(base64Data: string, mediaType: string, apiKey: string, systemPrompt: string): Promise<ProcessedReceiptResponse> {
   const response = await fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
     headers: {
@@ -173,7 +170,7 @@ async function callOpenAIVision(base64Data: string, mediaType: string, apiKey: s
     body: JSON.stringify({
       model: 'gpt-4o',
       messages: [
-        { role: 'system', content: SYSTEM_PROMPT },
+        { role: 'system', content: systemPrompt },
         {
           role: 'user',
           content: [
@@ -232,7 +229,7 @@ function parseJsonResponse(rawText: string): ProcessedReceiptResponse {
   return parsed as ProcessedReceiptResponse;
 }
 
-async function processWithTesseract(imageBuffer: Buffer): Promise<ProcessedReceiptResponse> {
+async function processWithTesseract(imageBuffer: Buffer, activeSlugs: string[] = []): Promise<ProcessedReceiptResponse> {
   const { data } = await Tesseract.recognize(imageBuffer, 'spa+eng');
   const fullText = data.text || '';
   const lines = fullText.split('\n').map((l) => l.trim()).filter(Boolean);
@@ -296,7 +293,7 @@ async function processWithTesseract(imageBuffer: Buffer): Promise<ProcessedRecei
     amount = Math.max(...foundAmounts);
   }
 
-  let category: ProcessedReceiptResponse['category'] = 'misc';
+  let category: ProcessedReceiptResponse['category'] = DEFAULT_CATEGORY_SLUG;
   const lowerText = fullText.toLowerCase();
   if (/fuel|diesel|petrol|truck|transport|auto|cab|travel|combustible|gasolina|diésel|diesel|transporte|viaje|domicilio/i.test(lowerText)) {
     category = 'transport';
@@ -314,6 +311,12 @@ async function processWithTesseract(imageBuffer: Buffer): Promise<ProcessedRecei
     category = 'taxes';
   }
 
+  // Convert to an active user slug or fallback to misc/first active.
+  const activeSet = new Set(activeSlugs);
+  if (!activeSet.has(category)) {
+    category = activeSet.has(DEFAULT_CATEGORY_SLUG) ? DEFAULT_CATEGORY_SLUG : (activeSlugs[0] || DEFAULT_CATEGORY_SLUG);
+  }
+
   return {
     vendor: vendor || 'Recibo escaneado',
     date: date || new Date().toISOString().split('T')[0],
@@ -324,7 +327,7 @@ async function processWithTesseract(imageBuffer: Buffer): Promise<ProcessedRecei
       vendor: vendor ? 0.65 : 0.30,
       date: date ? 0.70 : 0.20,
       amount: amount ? 0.75 : 0.25,
-      category: category !== 'misc' ? 0.60 : 0.40,
+      category: category !== DEFAULT_CATEGORY_SLUG ? 0.60 : 0.40,
     },
     raw_notes: `Texto extraído del OCR local de Tesseract:\n${fullText.slice(0, 300)}${fullText.length > 300 ? '...' : ''}`,
   };
@@ -375,45 +378,50 @@ export async function POST(request: Request) {
 
     const { mediaType, base64Data, buffer } = parseBase64Image(image);
 
+    // Seed defaults (idempotent) and load active categories for this user.
+    await ensureDefaultCategories(user.id);
+    const activeCategories = await getCategories(user.id, { activeOnly: true });
+    const systemPrompt = buildSystemPrompt(activeCategories.map((c) => ({ slug: c.slug, name: c.name })));
+
     let result: ProcessedReceiptResponse;
 
     try {
       if (customKey) {
         if (customProvider === 'gemini') {
-          result = await callGeminiVision(base64Data, mediaType, customKey);
+          result = await callGeminiVision(base64Data, mediaType, customKey, systemPrompt);
         } else if (customProvider === 'openai') {
-          result = await callOpenAIVision(base64Data, mediaType, customKey);
+          result = await callOpenAIVision(base64Data, mediaType, customKey, systemPrompt);
         } else {
-          result = await callClaudeVision(base64Data, mediaType, customKey);
+          result = await callClaudeVision(base64Data, mediaType, customKey, systemPrompt);
         }
       } else if (geminiKey) {
         try {
-          result = await callGeminiVision(base64Data, mediaType, geminiKey);
+          result = await callGeminiVision(base64Data, mediaType, geminiKey, systemPrompt);
         } catch (geminiErr: any) {
           console.warn('Gemini API call failed, falling back to local OCR');
-          result = await processWithTesseract(buffer);
+          result = await processWithTesseract(buffer, activeCategories.map((c) => c.slug));
           result.raw_notes = `[OCR de respaldo activo] La API en la nube respondió con error. Se cambió al OCR local de Tesseract.\n${result.raw_notes || ''}`;
         }
       } else if (anthropicKey) {
         try {
-          result = await callClaudeVision(base64Data, mediaType, anthropicKey);
+          result = await callClaudeVision(base64Data, mediaType, anthropicKey, systemPrompt);
         } catch (claudeErr: any) {
           console.warn('Claude API failed, falling back to local OCR');
-          result = await processWithTesseract(buffer);
+          result = await processWithTesseract(buffer, activeCategories.map((c) => c.slug));
         }
       } else if (openaiKey) {
         try {
-          result = await callOpenAIVision(base64Data, mediaType, openaiKey);
+          result = await callOpenAIVision(base64Data, mediaType, openaiKey, systemPrompt);
         } catch (openaiErr: any) {
           console.warn('OpenAI API failed, falling back to local OCR');
-          result = await processWithTesseract(buffer);
+          result = await processWithTesseract(buffer, activeCategories.map((c) => c.slug));
         }
       } else {
-        result = await processWithTesseract(buffer);
+        result = await processWithTesseract(buffer, activeCategories.map((c) => c.slug));
       }
     } catch (apiErr: any) {
       console.warn('All Vision API processing failed, running Tesseract fallback');
-      result = await processWithTesseract(buffer);
+      result = await processWithTesseract(buffer, activeCategories.map((c) => c.slug));
     }
 
     if (result.line_items && result.line_items.length > 0) {
@@ -430,6 +438,9 @@ export async function POST(request: Request) {
       result.currency = '$';
     }
 
+    // Validate category against user's active categories (server-side). Fallback to misc/active.
+    result.category = await resolveCategorySlugForOcr(user.id, result.category);
+
     if (result.vendor && user) {
       try {
         const memInfo = await checkVendorMemory(result.vendor, result.amount ?? null, user.id);
@@ -437,9 +448,9 @@ export async function POST(request: Request) {
           result.vendor_memory = memInfo;
           if (
             memInfo.typical_category &&
-            (result.category === 'misc' || (result.confidence?.category && result.confidence.category < 0.6))
+            (result.category === DEFAULT_CATEGORY_SLUG || (result.confidence?.category && result.confidence.category < 0.6))
           ) {
-            result.category = memInfo.typical_category;
+            result.category = await resolveCategorySlugForOcr(user.id, memInfo.typical_category);
           }
         }
       } catch {
